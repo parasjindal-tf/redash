@@ -117,6 +117,7 @@ export default function Renderer({ options, data }: any) {
     return null;
   }
 
+  // Add Filter options on columns
   return (
     <div className="table-visualization-container">
       <Table

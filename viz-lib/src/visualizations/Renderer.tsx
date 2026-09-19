@@ -46,6 +46,8 @@ export default function Renderer({
     }
   }, [optionsProp, data]);
 
+  // Update Data with pre processor if available.
+
   return (
     <div className="visualization-renderer">
       {addonBefore}

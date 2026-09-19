@@ -206,6 +206,26 @@ function EditVisualizationDialog({ dialog, visualization, query, queryResult }) 
               onChange={(event) => onNameChanged(event.target.value)}
             />
           </div>
+          {/* --- Data Pre-Processor JS Editor (Universal) --- */}
+          <div className="m-b-15">
+            <label>Data Pre-Processor (JS)</label>
+            <p className="text-muted">
+              Optional JavaScript function to modify <code>data</code> before rendering.
+              <br />It should define <code>function preprocess(data)</code> and return
+              the modified data object.
+            </p>
+            <CodeMirror
+              value={options.preProcessorCode || "function preprocess(data) { return data; }"}
+              options={{
+                mode: "javascript",
+                lineNumbers: true,
+                theme: "default",
+              }}
+              onBeforeChange={(editor, data, value) =>
+                onOptionsChanged({ ...options, preProcessorCode: value })
+              }
+            />
+          </div>
           <div data-test="VisualizationEditor">
             <Editor
               type={type}

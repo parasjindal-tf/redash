@@ -214,7 +214,7 @@ function DashboardControl({ dashboardConfiguration, headerExtra }) {
           )}
           {showRefreshButton && <RefreshButton dashboardConfiguration={dashboardConfiguration} />}
           {showFullscreenButton && (
-            <Tooltip className="hidden-xs" title="Enable/Disable Fullscreen display">
+            <Tooltip className="hidden-xs" title="Cycle: Normal → Fullscreen → Presentation">
               <Button
                 type={buttonType(fullscreen)}
                 className="icon-button m-l-5"

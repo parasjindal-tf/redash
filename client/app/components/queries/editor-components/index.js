@@ -1,6 +1,7 @@
 import SchemaBrowser from "@/components/queries/SchemaBrowser";
 import QueryEditor from "@/components/queries/QueryEditor";
 import DatabricksSchemaBrowser from "./databricks/DatabricksSchemaBrowser";
+import CsvUploadEditor from "./CsvUploadEditor";
 
 import { registerEditorComponent, getEditorComponents, QueryEditorComponents } from "./editorComponents";
 
@@ -13,5 +14,8 @@ registerEditorComponent(QueryEditorComponents.SCHEMA_BROWSER, DatabricksSchemaBr
   "databricks",
   "databricks_internal",
 ]);
+
+// csv/tsv upload
+registerEditorComponent(QueryEditorComponents.QUERY_EDITOR, CsvUploadEditor, "csv_upload");
 
 export { getEditorComponents };

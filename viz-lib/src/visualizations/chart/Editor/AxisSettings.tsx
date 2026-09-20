@@ -55,7 +55,7 @@ export default function AxisSettings({ id, options, features, onChange }: Props)
         <Select
           label="Scale"
           data-test={`Chart.${id}.Type`}
-          defaultValue={options.type}
+          value={options.type}
           onChange={(type: any) => optionsChanged({ type })}
         >
           {features.autoDetectType && (

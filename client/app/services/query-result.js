@@ -3,7 +3,7 @@ import moment from "moment";
 import { axios } from "@/services/axios";
 import { QueryResultError } from "@/services/query";
 import { Auth } from "@/services/auth";
-import { isString, uniqBy, each, isNumber, includes, extend, forOwn, get } from "lodash";
+import { isString, uniqBy, each, isNumber, isFinite, includes, extend, forOwn, get } from "lodash";
 
 const logger = debug("redash:services:QueryResult");
 const filterTypes = ["filter", "multi-filter", "multiFilter"];
@@ -324,6 +324,21 @@ class QueryResult {
       });
       if (filter.values.length > 1 && filter.multiple) {
         filter.current = filter.values.slice();
+      }
+
+      const colType = get(filter, "column.type");
+      if (colType === "integer" || colType === "float") {
+        const numericValues = filter.values.filter((v) => isNumber(v) && isFinite(v));
+        filter.filterMode = "numeric";
+        filter.min = numericValues.length > 0 ? Math.min(...numericValues) : 0;
+        filter.max = numericValues.length > 0 ? Math.max(...numericValues) : 0;
+        filter.operator = "=";
+        filter.operand = null;
+        filter.operandMax = null;
+      } else if (colType === "date" || colType === "datetime") {
+        filter.filterMode = "date";
+      } else {
+        filter.filterMode = "select";
       }
     });
 

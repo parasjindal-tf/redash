@@ -300,7 +300,17 @@ const config = {
         secure: false
       }
     ],
-    hot: isHotReloadingEnabled
+    hot: isHotReloadingEnabled,
+    client: {
+      overlay: {
+        runtimeErrors: (error) => {
+          if (error && error.message && error.message.includes("ResizeObserver loop")) {
+            return false;
+          }
+          return true;
+        },
+      },
+    },
   },
   performance: {
     hints: false

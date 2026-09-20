@@ -1,10 +1,13 @@
-import React from "react";
+import React, { useCallback, useMemo } from "react";
 import PropTypes from "prop-types";
 import Dropdown from "antd/lib/dropdown";
 import Menu from "antd/lib/menu";
 import Button from "antd/lib/button";
 import PlainButton from "@/components/PlainButton";
 import { clientConfig } from "@/services/auth";
+import useQueryResultData from "@/lib/useQueryResultData";
+import useReferencedQueries from "@/components/visualizations/useReferencedQueries";
+import { downloadFilteredCsv, downloadFilteredTsv, downloadFilteredExcel } from "@/lib/downloadData";
 
 import PlusCircleFilledIcon from "@ant-design/icons/PlusCircleFilled";
 import ShareAltOutlinedIcon from "@ant-design/icons/ShareAltOutlined";
@@ -14,7 +17,52 @@ import EllipsisOutlinedIcon from "@ant-design/icons/EllipsisOutlined";
 
 import QueryResultsLink from "./QueryResultsLink";
 
+function usePreprocessedData(queryResult, visualization) {
+  const rawData = useQueryResultData(queryResult);
+  const vizOptions = visualization && visualization.options;
+  const refQueriesConfig = vizOptions ? vizOptions.referencedQueries : null;
+  const { referencedQueries: refQueryData } = useReferencedQueries(refQueriesConfig);
+
+  return useMemo(() => {
+    const code = vizOptions && vizOptions.preProcessorCode;
+    if (!code) return null;
+
+    const data = { columns: rawData.columns, rows: rawData.rows };
+    if (!data.columns || !data.rows) return null;
+
+    try {
+      // eslint-disable-next-line no-new-func
+      const fn = new Function("data", "queries", code + "\nreturn preprocess(data, queries);");
+      const result = fn(
+        { columns: data.columns, rows: [...data.rows] },
+        refQueryData || {}
+      );
+      if (result && result.columns && result.rows) return result;
+    } catch (e) {
+      console.error("Preprocessor error in download:", e);
+    }
+    return null;
+  }, [rawData, vizOptions, refQueryData]);
+}
+
 export default function QueryControlDropdown(props) {
+  const processedData = usePreprocessedData(props.queryResult, props.visualization);
+  const hasPreprocessor = !!(props.visualization && props.visualization.options && props.visualization.options.preProcessorCode);
+  const vizName = (props.visualization && props.visualization.name) || props.query.name || "data";
+
+  const handleDownload = useCallback(
+    (fileType) => {
+      const data = processedData;
+      if (!data) return;
+      if (fileType === "csv") downloadFilteredCsv(data.columns, data.rows, vizName);
+      else if (fileType === "tsv") downloadFilteredTsv(data.columns, data.rows, vizName);
+      else if (fileType === "xlsx") downloadFilteredExcel(data.columns, data.rows, vizName);
+    },
+    [processedData, vizName]
+  );
+
+  const downloadDisabled = props.queryExecuting || !props.queryResult.getData || !props.queryResult.getData();
+
   const menu = (
     <Menu>
       {!props.query.isNew() && (!props.query.is_draft || !props.query.is_archived) && (
@@ -35,40 +83,58 @@ export default function QueryControlDropdown(props) {
         </Menu.Item>
       )}
       <Menu.Item>
-        <QueryResultsLink
-          fileType="csv"
-          disabled={props.queryExecuting || !props.queryResult.getData || !props.queryResult.getData()}
-          query={props.query}
-          queryResult={props.queryResult}
-          embed={props.embed}
-          apiKey={props.apiKey}
-        >
-          <FileOutlinedIcon /> Download as CSV File
-        </QueryResultsLink>
+        {hasPreprocessor && processedData ? (
+          <PlainButton disabled={downloadDisabled} onClick={() => handleDownload("csv")}>
+            <FileOutlinedIcon /> Download as CSV File
+          </PlainButton>
+        ) : (
+          <QueryResultsLink
+            fileType="csv"
+            disabled={downloadDisabled}
+            query={props.query}
+            queryResult={props.queryResult}
+            embed={props.embed}
+            apiKey={props.apiKey}
+          >
+            <FileOutlinedIcon /> Download as CSV File
+          </QueryResultsLink>
+        )}
       </Menu.Item>
       <Menu.Item>
-        <QueryResultsLink
-          fileType="tsv"
-          disabled={props.queryExecuting || !props.queryResult.getData || !props.queryResult.getData()}
-          query={props.query}
-          queryResult={props.queryResult}
-          embed={props.embed}
-          apiKey={props.apiKey}
-        >
-          <FileOutlinedIcon /> Download as TSV File
-        </QueryResultsLink>
+        {hasPreprocessor && processedData ? (
+          <PlainButton disabled={downloadDisabled} onClick={() => handleDownload("tsv")}>
+            <FileOutlinedIcon /> Download as TSV File
+          </PlainButton>
+        ) : (
+          <QueryResultsLink
+            fileType="tsv"
+            disabled={downloadDisabled}
+            query={props.query}
+            queryResult={props.queryResult}
+            embed={props.embed}
+            apiKey={props.apiKey}
+          >
+            <FileOutlinedIcon /> Download as TSV File
+          </QueryResultsLink>
+        )}
       </Menu.Item>
       <Menu.Item>
-        <QueryResultsLink
-          fileType="xlsx"
-          disabled={props.queryExecuting || !props.queryResult.getData || !props.queryResult.getData()}
-          query={props.query}
-          queryResult={props.queryResult}
-          embed={props.embed}
-          apiKey={props.apiKey}
-        >
-          <FileExcelOutlinedIcon /> Download as Excel File
-        </QueryResultsLink>
+        {hasPreprocessor && processedData ? (
+          <PlainButton disabled={downloadDisabled} onClick={() => handleDownload("xlsx")}>
+            <FileExcelOutlinedIcon /> Download as Excel File
+          </PlainButton>
+        ) : (
+          <QueryResultsLink
+            fileType="xlsx"
+            disabled={downloadDisabled}
+            query={props.query}
+            queryResult={props.queryResult}
+            embed={props.embed}
+            apiKey={props.apiKey}
+          >
+            <FileExcelOutlinedIcon /> Download as Excel File
+          </QueryResultsLink>
+        )}
       </Menu.Item>
     </Menu>
   );
@@ -83,14 +149,15 @@ export default function QueryControlDropdown(props) {
 }
 
 QueryControlDropdown.propTypes = {
-  query: PropTypes.object.isRequired, // eslint-disable-line react/forbid-prop-types
-  queryResult: PropTypes.object, // eslint-disable-line react/forbid-prop-types
+  query: PropTypes.object.isRequired,
+  queryResult: PropTypes.object,
   queryExecuting: PropTypes.bool.isRequired,
   showEmbedDialog: PropTypes.func.isRequired,
   embed: PropTypes.bool,
   apiKey: PropTypes.string,
   selectedTab: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
   openAddToDashboardForm: PropTypes.func.isRequired,
+  visualization: PropTypes.object,
 };
 
 QueryControlDropdown.defaultProps = {
@@ -98,4 +165,5 @@ QueryControlDropdown.defaultProps = {
   embed: false,
   apiKey: "",
   selectedTab: "",
+  visualization: null,
 };

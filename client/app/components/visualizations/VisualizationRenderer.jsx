@@ -1,11 +1,14 @@
-import { isEqual, map, find, fromPairs } from "lodash";
+import { isEqual, map, find, fromPairs, isEmpty } from "lodash";
 import React, { useState, useMemo, useEffect, useRef } from "react";
 import PropTypes from "prop-types";
+import PlainButton from "@/components/PlainButton";
+import { downloadFilteredCsv } from "@/lib/downloadData";
 import useQueryResultData from "@/lib/useQueryResultData";
 import useImmutableCallback from "@/lib/hooks/useImmutableCallback";
 import Filters, { FiltersType, filterData } from "@/components/Filters";
 import { VisualizationType } from "@redash/viz/lib";
 import { Renderer } from "@/components/visualizations/visualizationComponents";
+import useReferencedQueries from "./useReferencedQueries";
 
 function combineFilters(localFilters, globalFilters) {
   // tiny optimization - to avoid unnecessary updates
@@ -19,6 +22,11 @@ function combineFilters(localFilters, globalFilters) {
       return {
         ...localFilter,
         current: globalFilter.current,
+        ...(globalFilter.filterMode === "numeric" && {
+          operator: globalFilter.operator,
+          operand: globalFilter.operand,
+          operandMax: globalFilter.operandMax,
+        }),
       };
     }
     return localFilter;
@@ -69,7 +77,31 @@ export default function VisualizationRenderer(props) {
     [data, filters]
   );
 
+  const { referencedQueries: refQueryData, referencedQueryErrors } = useReferencedQueries(
+    props.visualization.options ? props.visualization.options.referencedQueries : null
+  );
+
+  const processedData = useMemo(() => {
+    const code = props.visualization.options && props.visualization.options.preProcessorCode;
+    if (!code) return filteredData;
+    try {
+      // eslint-disable-next-line no-new-func
+      const fn = new Function("data", "queries", code + "\nreturn preprocess(data, queries);");
+      const result = fn(
+        { columns: filteredData.columns, rows: [...filteredData.rows] },
+        refQueryData || {}
+      );
+      if (result && result.columns && result.rows) return result;
+    } catch (e) {
+      console.error("Preprocessor error:", e);
+    }
+    return filteredData;
+  }, [filteredData, props.visualization.options, refQueryData]);
+
   const { showFilters, visualization } = props;
+  const [showDataTable, setShowDataTable] = useState(false);
+
+  const isTableViz = visualization.type === "TABLE";
 
   let options = { ...visualization.options };
 
@@ -78,14 +110,57 @@ export default function VisualizationRenderer(props) {
     options.paginationSize = props.context === "widget" ? "small" : "default";
   }
 
+  const effectiveType = showDataTable && !isTableViz ? "TABLE" : visualization.type;
+  const effectiveOptions = showDataTable && !isTableViz ? { itemsPerPage: 25 } : options;
+
+  const toggleButton = !isTableViz ? (
+    <PlainButton
+      className="btn btn-sm btn-default btn-transparent m-b-5"
+      onClick={() => setShowDataTable(!showDataTable)}
+      style={{ fontSize: "12px" }}
+    >
+      <i className={`zmdi zmdi-${showDataTable ? "chart" : "view-list"}`} aria-hidden="true" />{" "}
+      {showDataTable ? "Show Chart" : "Show Data"}
+    </PlainButton>
+  ) : null;
+
+  const hasActiveFilters = filters.some(
+    (f) => f.filterMode === "numeric" ? f.operand !== null && f.operand !== undefined : f.current
+  );
+  const downloadButton = hasActiveFilters ? (
+    <PlainButton
+      className="btn btn-sm btn-default btn-transparent m-b-5 m-l-5"
+      onClick={() => downloadFilteredCsv(processedData.columns, processedData.rows, visualization.name || "filtered_data")}
+      style={{ fontSize: "12px" }}
+    >
+      <i className="zmdi zmdi-download" aria-hidden="true" /> Download Filtered CSV
+    </PlainButton>
+  ) : null;
+
   return (
     <Renderer
       key={`visualization${visualization.id}`}
-      type={visualization.type}
-      options={options}
-      data={filteredData}
+      type={effectiveType}
+      options={effectiveOptions}
+      data={processedData}
+      referencedQueries={refQueryData}
       visualizationName={visualization.name}
-      addonBefore={showFilters && <Filters filters={filters} onChange={handleFiltersChange} />}
+      addonBefore={
+        <>
+          {!isEmpty(referencedQueryErrors) && (
+            <div style={{ color: "#ff4d4f", fontSize: 12, padding: "4px 8px", background: "#fff2f0", borderRadius: 4, marginBottom: 4 }}>
+              {map(referencedQueryErrors, (error, alias) => (
+                <div key={alias}>Referenced query <strong>{alias}</strong>: {error}</div>
+              ))}
+            </div>
+          )}
+          {showFilters && <Filters filters={filters} onChange={handleFiltersChange} />}
+          <div style={{ display: "flex", gap: "4px", flexWrap: "wrap" }}>
+            {toggleButton}
+            {downloadButton}
+          </div>
+        </>
+      }
     />
   );
 }

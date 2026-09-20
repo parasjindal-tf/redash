@@ -9,7 +9,7 @@ import QueryControlDropdown from "@/components/EditVisualizationButton/QueryCont
 import EditVisualizationButton from "@/components/EditVisualizationButton";
 import useQueryResultData from "@/lib/useQueryResultData";
 import { durationHumanize, pluralize, prettySize } from "@/lib/utils";
-import { isUndefined } from "lodash";
+import { find, isUndefined } from "lodash";
 
 import "./QueryExecutionMetadata.less";
 
@@ -25,6 +25,7 @@ export default function QueryExecutionMetadata({
   const queryResultData = useQueryResultData(queryResult);
   const openAddToDashboardDialog = useAddToDashboardDialog(query);
   const openEmbedDialog = useEmbedDialog(query);
+  const currentVisualization = find(query.visualizations, { id: selectedVisualization });
   return (
     <div className="query-execution-metadata">
       <span className="m-r-5">
@@ -37,6 +38,7 @@ export default function QueryExecutionMetadata({
           apiKey={query.api_key}
           selectedTab={selectedVisualization}
           openAddToDashboardForm={openAddToDashboardDialog}
+          visualization={currentVisualization}
         />
       </span>
       {extraActions}

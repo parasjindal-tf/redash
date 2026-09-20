@@ -12,6 +12,7 @@ type Props = {
   type: string;
   addonBefore?: React.ReactNode;
   addonAfter?: React.ReactNode;
+  referencedQueries?: Record<string, any>;
 } & typeof RendererPropTypes;
 
 export default function Renderer({
@@ -21,6 +22,7 @@ export default function Renderer({
   visualizationName,
   addonBefore,
   addonAfter,
+  referencedQueries,
   ...otherProps
 }: Props) {
   const lastOptions = useRef();
@@ -29,16 +31,6 @@ export default function Renderer({
   // @ts-expect-error ts-migrate(7053) FIXME: Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
   const { Renderer, getOptions } = registeredVisualizations[type];
 
-  // Avoid unnecessary updates (which may be expensive or cause issues with
-  // internal state of some visualizations like Table) - compare options deeply
-  // and use saved reference if nothing changed
-  // More details: https://github.com/getredash/redash/pull/3963#discussion_r306935810
-  let options = getOptions(optionsProp, data);
-  if (isEqual(lastOptions.current, options)) {
-    options = lastOptions.current;
-  }
-  lastOptions.current = options;
-
   useEffect(() => {
     if (errorHandlerRef.current) {
       // @ts-expect-error ts-migrate(2532) FIXME: Object is possibly 'undefined'.
@@ -46,7 +38,14 @@ export default function Renderer({
     }
   }, [optionsProp, data]);
 
-  // Update Data with pre processor if available.
+  // Avoid unnecessary updates (which may be expensive or cause issues with
+  // internal state of some visualizations like Table) - compare options deeply
+  // and use saved reference if nothing changed
+  let options = getOptions(optionsProp, data);
+  if (isEqual(lastOptions.current, options)) {
+    options = lastOptions.current;
+  }
+  lastOptions.current = options;
 
   return (
     <div className="visualization-renderer">

@@ -76,6 +76,7 @@ from redash.handlers.query_results import (
     QueryResultListResource,
     QueryResultResource,
 )
+from redash.handlers.upload import CsvUploadResource
 from redash.handlers.query_snippets import (
     QuerySnippetListResource,
     QuerySnippetResource,
@@ -159,6 +160,7 @@ api.add_org_resource(
 api.add_org_resource(DataSourcePauseResource, "/api/data_sources/<data_source_id>/pause")
 api.add_org_resource(DataSourceTestResource, "/api/data_sources/<data_source_id>/test")
 api.add_org_resource(DataSourceResource, "/api/data_sources/<data_source_id>", endpoint="data_source")
+api.add_org_resource(CsvUploadResource, "/api/data_sources/<data_source_id>/upload", endpoint="csv_upload")
 
 api.add_org_resource(GroupListResource, "/api/groups", endpoint="groups")
 api.add_org_resource(GroupResource, "/api/groups/<group_id>", endpoint="group")

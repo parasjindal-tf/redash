@@ -267,6 +267,12 @@ function QuerySource(props) {
                       autocompleteEnabled={autocompleteAvailable && autocompleteEnabled}
                       onChange={handleQueryEditorChange}
                       onSelectionChange={setSelectedText}
+                      dataSourceId={dataSource && dataSource.id}
+                      queryId={query.id}
+                      executeQuery={executeQuery}
+                      saveQuery={saveQuery}
+                      query={query}
+                      setQuery={setQuery}
                     />
 
                     <QueryEditor.Controls

@@ -133,7 +133,7 @@ export default function GeneralSettings({ options, data, onOptionsChange }: any)
           // @ts-expect-error ts-migrate(2322) FIXME: Type '{ label: string; "data-test": string; defaul... Remove this comment to see the full error message
           label="Chart Type"
           data-test="Chart.GlobalSeriesType"
-          defaultValue={options.globalSeriesType}
+          value={options.globalSeriesType}
           onChange={handleGlobalSeriesTypeChange}
         />
       </Section>
@@ -143,7 +143,6 @@ export default function GeneralSettings({ options, data, onOptionsChange }: any)
         <Section>
           <Checkbox
             data-test="Chart.SwappedAxes"
-            defaultChecked={options.swappedAxes}
             checked={options.swappedAxes}
             onChange={handleAxesSwapping}
           >
@@ -175,7 +174,7 @@ export default function GeneralSettings({ options, data, onOptionsChange }: any)
             <InputNumber
               label="Bubble Size Coefficient"
               data-test="Chart.BubbleCoefficient"
-              defaultValue={options.coefficient}
+              value={options.coefficient}
               onChange={(value: any) => onOptionsChange({ coefficient: toNumber(value) })}
             />
           </Section>
@@ -185,7 +184,7 @@ export default function GeneralSettings({ options, data, onOptionsChange }: any)
             <Select
               label="Bubble Size Proportional To"
               data-test="Chart.SizeMode"
-              defaultValue={options.sizemode}
+              value={options.sizemode}
               onChange={(mode: any) => onOptionsChange({ sizemode: mode })}
             >
               {/* @ts-expect-error ts-migrate(2339) FIXME: Property 'Option' does not exist on type '({ class... Remove this comment to see the full error message */}
@@ -209,7 +208,7 @@ export default function GeneralSettings({ options, data, onOptionsChange }: any)
           <Select
             label="Direction"
             data-test="Chart.PieDirection"
-            defaultValue={options.direction.type}
+            value={options.direction.type}
             onChange={(type: any) => onOptionsChange({ direction: { type } })}
           >
             {/* @ts-expect-error ts-migrate(2339) FIXME: Property 'Option' does not exist on type '({ class... Remove this comment to see the full error message */}
@@ -225,7 +224,7 @@ export default function GeneralSettings({ options, data, onOptionsChange }: any)
           </Select>
           <Select
             label="Sort"
-            defaultValue={options.piesort}
+            value={options.piesort}
             onChange={(val: any) => onOptionsChange({ piesort: val })}
           >
             {/* @ts-expect-error ts-migrate(2339) FIXME: Property 'Option' does not exist on type '({ class... Remove this comment to see the full error message */}
@@ -300,7 +299,7 @@ export default function GeneralSettings({ options, data, onOptionsChange }: any)
         <Section>
           <Checkbox
             data-test="Chart.ShowPoints"
-            defaultChecked={options.showpoints}
+            checked={options.showpoints}
             onChange={(event) => onOptionsChange({ showpoints: event.target.checked })}
           >
             Show All Points
@@ -314,7 +313,7 @@ export default function GeneralSettings({ options, data, onOptionsChange }: any)
           <Select
             label="Stacking"
             data-test="Chart.Stacking"
-            defaultValue={options.series.stacking}
+            value={options.series.stacking}
             disabled={!includes(["line", "area", "column"], options.globalSeriesType)}
             onChange={(stacking: any) => onOptionsChange({ series: { stacking } })}
           >
@@ -337,7 +336,7 @@ export default function GeneralSettings({ options, data, onOptionsChange }: any)
         <Section>
           <Checkbox
             data-test="Chart.NormalizeValues"
-            defaultChecked={options.series.percentValues}
+            checked={options.series.percentValues}
             onChange={(event) => onOptionsChange({ series: { percentValues: event.target.checked } })}
           >
             Normalize values to percentage
@@ -351,7 +350,7 @@ export default function GeneralSettings({ options, data, onOptionsChange }: any)
           <Select
             label="Line Shape"
             data-test="Chart.LineShape"
-            defaultValue={options.lineShape}
+            value={options.lineShape}
             onChange={(val: any) => onOptionsChange({ lineShape: val })}
           >
             {/* @ts-expect-error ts-migrate(2339) FIXME: Property 'Option' does not exist on type '({ class... Remove this comment to see the full error message */}
@@ -384,7 +383,7 @@ export default function GeneralSettings({ options, data, onOptionsChange }: any)
           <Select
             label="Missing and NULL values"
             data-test="Chart.MissingValues"
-            defaultValue={options.missingValuesAsZero ? 1 : 0}
+            value={options.missingValuesAsZero ? 1 : 0}
             onChange={(value: any) => onOptionsChange({ missingValuesAsZero: !!value })}
           >
             {/* @ts-expect-error ts-migrate(2339) FIXME: Property 'Option' does not exist on type '({ class... Remove this comment to see the full error message */}
@@ -405,7 +404,7 @@ export default function GeneralSettings({ options, data, onOptionsChange }: any)
       <Section>
         <Checkbox
           data-test="Chart.EnableClickEvents"
-          defaultChecked={options.enableLink}
+          checked={options.enableLink}
           onChange={(event) => onOptionsChange({ enableLink: event.target.checked })}
         >
           Enable click events
@@ -416,7 +415,7 @@ export default function GeneralSettings({ options, data, onOptionsChange }: any)
       <Section>
         <Checkbox
           data-test="Chart.EnableClickEvents.NewTab"
-          defaultChecked={options.linkOpenNewTab}
+          checked={options.linkOpenNewTab}
           onChange={(event) => onOptionsChange({ linkOpenNewTab: event.target.checked })}
           disabled={!(options.enableLink === true)}
         >

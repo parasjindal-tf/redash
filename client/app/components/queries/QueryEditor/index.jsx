@@ -13,7 +13,7 @@ import "./index.less";
 const editorProps = { $blockScrolling: Infinity };
 
 const QueryEditor = React.forwardRef(function (
-  { className, syntax, value, autocompleteEnabled, schema, onChange, onSelectionChange, ...props },
+  { className, syntax, value, autocompleteEnabled, schema, onChange, onSelectionChange, dataSourceId, queryId, executeQuery, saveQuery, query, setQuery, ...props },
   ref
 ) {
   const [container, setContainer] = useState(null);

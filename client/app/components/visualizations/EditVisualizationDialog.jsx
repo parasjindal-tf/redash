@@ -4,6 +4,7 @@ import PropTypes from "prop-types";
 import Modal from "antd/lib/modal";
 import Select from "antd/lib/select";
 import Input from "antd/lib/input";
+import Button from "antd/lib/button";
 import { wrap as wrapDialog, DialogPropType } from "@/components/DialogWrapper";
 import Filters, { filterData } from "@/components/Filters";
 import notification from "@/services/notification";
@@ -18,6 +19,12 @@ import {
   VisualizationType,
 } from "@redash/viz/lib";
 import { Renderer, Editor } from "@/components/visualizations/visualizationComponents";
+
+import AceEditor from "react-ace";
+import "ace-builds/src-noconflict/mode-javascript";
+import "ace-builds/src-noconflict/theme-textmate";
+import ReferencedQueriesEditor from "./ReferencedQueriesEditor";
+import useReferencedQueries from "./useReferencedQueries";
 
 import "./EditVisualizationDialog.less";
 
@@ -100,6 +107,34 @@ function EditVisualizationDialog({ dialog, visualization, query, queryResult }) 
   const [options, setOptions] = useState(defaultState.options);
 
   const [saveInProgress, setSaveInProgress] = useState(false);
+  const [preprocessorDraft, setPreprocessorDraft] = useState(
+    () => defaultState.options.preProcessorCode || "function preprocess(data, queries) {\n  return data;\n}"
+  );
+  const [preprocessorExpanded, setPreprocessorExpanded] = useState(false);
+
+  const { referencedQueries: refQueryData } = useReferencedQueries(
+    options ? options.referencedQueries : null
+  );
+
+  const processedData = useMemo(() => {
+    if (!options || !options.preProcessorCode) return filteredData;
+    try {
+      // eslint-disable-next-line no-new-func
+      const fn = new Function(
+        "data",
+        "queries",
+        options.preProcessorCode + "\nreturn preprocess(data, queries);"
+      );
+      const result = fn(
+        { columns: filteredData.columns, rows: [...filteredData.rows] },
+        refQueryData || {}
+      );
+      if (result && result.columns && result.rows) return result;
+    } catch (e) {
+      // fall through on error
+    }
+    return filteredData;
+  }, [filteredData, options, refQueryData]);
 
   useEffect(() => {
     if (errorHandlerRef.current) {
@@ -124,8 +159,7 @@ function EditVisualizationDialog({ dialog, visualization, query, queryResult }) 
   }
 
   function onOptionsChanged(newOptions) {
-    const config = registeredVisualizations[type];
-    setOptions(config.getOptions(newOptions, data));
+    setOptions(newOptions);
   }
 
   function save() {
@@ -206,30 +240,65 @@ function EditVisualizationDialog({ dialog, visualization, query, queryResult }) 
               onChange={(event) => onNameChanged(event.target.value)}
             />
           </div>
-          {/* --- Data Pre-Processor JS Editor (Universal) --- */}
+          {/* --- Referenced Queries / Visualizations --- */}
           <div className="m-b-15">
-            <label>Data Pre-Processor (JS)</label>
-            <p className="text-muted">
-              Optional JavaScript function to modify <code>data</code> before rendering.
-              <br />It should define <code>function preprocess(data)</code> and return
-              the modified data object.
+            <label htmlFor="referenced-queries">Referenced Queries</label>
+            <p className="text-muted" style={{ fontSize: 12 }}>
+              Add queries and optionally pick a visualization to get pre-processed data. Available in the preprocessor as <code>queries.alias</code>.
             </p>
-            <CodeMirror
-              value={options.preProcessorCode || "function preprocess(data) { return data; }"}
-              options={{
-                mode: "javascript",
-                lineNumbers: true,
-                theme: "default",
-              }}
-              onBeforeChange={(editor, data, value) =>
-                onOptionsChanged({ ...options, preProcessorCode: value })
-              }
+            <ReferencedQueriesEditor
+              referencedQueries={options.referencedQueries || []}
+              onChange={(refs) => onOptionsChanged({ ...options, referencedQueries: refs })}
             />
+          </div>
+          {/* --- Data Pre-Processor JS Editor --- */}
+          <div className="m-b-15">
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+              <label htmlFor="preprocessor-editor" style={{ marginBottom: 0 }}>Data Pre-Processor (JS)</label>
+              <Button
+                size="small"
+                type="link"
+                onClick={() => setPreprocessorExpanded(!preprocessorExpanded)}
+                style={{ padding: 0, fontSize: 12 }}
+              >
+                <i className={`zmdi zmdi-${preprocessorExpanded ? "unfold-less" : "unfold-more"}`} aria-hidden="true" />{" "}
+                {preprocessorExpanded ? "Collapse" : "Expand"}
+              </Button>
+            </div>
+            <p className="text-muted" style={{ fontSize: 12, marginTop: 2 }}>
+              Transform <code>data</code> before rendering. Referenced queries are available via <code>queries.alias</code>.
+            </p>
+            <AceEditor
+              mode="javascript"
+              theme="textmate"
+              name="preprocessor-editor"
+              value={preprocessorDraft}
+              onChange={(value) => setPreprocessorDraft(value)}
+              width="100%"
+              height={preprocessorExpanded ? "400px" : "150px"}
+              fontSize={13}
+              showPrintMargin={false}
+              editorProps={{ $blockScrolling: Infinity }}
+              setOptions={{ useWorker: false }}
+            />
+            <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 6 }}>
+              <Button
+                type="primary"
+                size="small"
+                style={{
+                  backgroundColor: preprocessorDraft !== (options.preProcessorCode || "") ? "#52c41a" : undefined,
+                  borderColor: preprocessorDraft !== (options.preProcessorCode || "") ? "#52c41a" : undefined,
+                }}
+                onClick={() => onOptionsChanged({ ...options, preProcessorCode: preprocessorDraft })}
+              >
+                Apply Preprocessor
+              </Button>
+            </div>
           </div>
           <div data-test="VisualizationEditor">
             <Editor
               type={type}
-              data={data}
+              data={processedData}
               options={options}
               visualizationName={name}
               onOptionsChange={onOptionsChanged}
@@ -246,6 +315,7 @@ function EditVisualizationDialog({ dialog, visualization, query, queryResult }) 
               type={type}
               data={filteredData}
               options={options}
+              referencedQueries={refQueryData}
               visualizationName={name}
               onOptionsChange={onOptionsChanged}
             />

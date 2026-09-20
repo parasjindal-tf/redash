@@ -21,7 +21,7 @@ export default function XAxisSettings({ options, onOptionsChange }: any) {
         <Switch
           data-test="Chart.XAxis.Sort"
           // @ts-expect-error ts-migrate(2322) FIXME: Type 'any' is not assignable to type 'never'.
-          defaultChecked={options.sortX}
+          checked={options.sortX}
           // @ts-expect-error ts-migrate(2322) FIXME: Type '(sortX: any) => any' is not assignable to ty... Remove this comment to see the full error message
           onChange={(sortX: any) => onOptionsChange({ sortX })}
         >
@@ -35,7 +35,7 @@ export default function XAxisSettings({ options, onOptionsChange }: any) {
         <Switch
           data-test="Chart.XAxis.Reverse"
           // @ts-expect-error ts-migrate(2322) FIXME: Type 'any' is not assignable to type 'never'.
-          defaultChecked={options.reverseX}
+          checked={options.reverseX}
           // @ts-expect-error ts-migrate(2322) FIXME: Type '(reverseX: any) => any' is not assignable to... Remove this comment to see the full error message
           onChange={(reverseX: any) => onOptionsChange({ reverseX })}
         >
@@ -49,7 +49,7 @@ export default function XAxisSettings({ options, onOptionsChange }: any) {
         <Switch
           data-test="Chart.XAxis.ShowLabels"
           // @ts-expect-error ts-migrate(2322) FIXME: Type 'any' is not assignable to type 'never'.
-          defaultChecked={options.xAxis.labels.enabled}
+          checked={options.xAxis.labels.enabled}
           // @ts-expect-error ts-migrate(2322) FIXME: Type '(enabled: any) => any' is not assignable to ... Remove this comment to see the full error message
           onChange={(enabled: any) => onOptionsChange({ xAxis: { labels: { enabled } } })}
         >

@@ -47,7 +47,7 @@ export default function YAxisSettings({ options, onOptionsChange }: any) {
               id="chart-editor-y-axis-align-at-zero"
               data-test="Chart.YAxis.AlignAtZero"
               // @ts-expect-error ts-migrate(2322) FIXME: Type 'any' is not assignable to type 'never'.
-              defaultChecked={options.alignYAxesAtZero}
+              checked={options.alignYAxesAtZero}
               // @ts-expect-error ts-migrate(2322) FIXME: Type '(alignYAxesAtZero: any) => any' is not assig... Remove this comment to see the full error message
               onChange={(alignYAxesAtZero: any) => onOptionsChange({ alignYAxesAtZero })}
             >
@@ -67,7 +67,7 @@ export default function YAxisSettings({ options, onOptionsChange }: any) {
               id="chart-editor-y-axis-sort"
               data-test="Chart.LeftYAxis.Sort"
               // @ts-expect-error ts-migrate(2322) FIXME: Type 'any' is not assignable to type 'never'.
-              defaultChecked={options.sortY}
+              checked={options.sortY}
               // @ts-expect-error ts-migrate(2322) FIXME: Type '(sortY: any) => any' is not assignable to ty... Remove this comment to see the full error message
               onChange={(sortY: any) => onOptionsChange({ sortY })}
             >
@@ -83,7 +83,7 @@ export default function YAxisSettings({ options, onOptionsChange }: any) {
               id="chart-editor-y-axis-reverse"
               data-test="Chart.LeftYAxis.Reverse"
               // @ts-expect-error ts-migrate(2322) FIXME: Type 'any' is not assignable to type 'never'.
-              defaultChecked={options.reverseY}
+              checked={options.reverseY}
               // @ts-expect-error ts-migrate(2322) FIXME: Type '(reverseY: any) => any' is not assignable to... Remove this comment to see the full error message
               onChange={(reverseY: any) => onOptionsChange({ reverseY })}
             >

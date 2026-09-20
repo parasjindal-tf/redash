@@ -19,7 +19,7 @@ export default function DataLabelsSettings({ options, onOptionsChange }: any) {
         <Section>
           <Checkbox
             data-test="Chart.DataLabels.ShowDataLabels"
-            defaultChecked={options.showDataLabels}
+            checked={options.showDataLabels}
             onChange={(event) => onOptionsChange({ showDataLabels: event.target.checked })}
           >
             Show Data Labels

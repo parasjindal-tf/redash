@@ -159,7 +159,13 @@ function EditVisualizationDialog({ dialog, visualization, query, queryResult }) 
   }
 
   function onOptionsChanged(newOptions) {
-    setOptions(newOptions);
+    const needsNormalization = type === "TABLE" || type === "DETAILS";
+    if (needsNormalization) {
+      const config = registeredVisualizations[type];
+      setOptions(config.getOptions(newOptions, processedData));
+    } else {
+      setOptions(newOptions);
+    }
   }
 
   function save() {
@@ -313,9 +319,9 @@ function EditVisualizationDialog({ dialog, visualization, query, queryResult }) 
           <div className="scrollbox" data-test="VisualizationPreview">
             <Renderer
               type={type}
-              data={filteredData}
+              data={processedData}
               options={options}
-              referencedQueries={refQueryData}
+              skipPreprocessor
               visualizationName={name}
               onOptionsChange={onOptionsChanged}
             />

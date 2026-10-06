@@ -13,6 +13,7 @@ type Props = {
   addonBefore?: React.ReactNode;
   addonAfter?: React.ReactNode;
   referencedQueries?: Record<string, any>;
+  skipPreprocessor?: boolean;
 } & typeof RendererPropTypes;
 
 export default function Renderer({
@@ -23,6 +24,7 @@ export default function Renderer({
   addonBefore,
   addonAfter,
   referencedQueries,
+  skipPreprocessor,
   ...otherProps
 }: Props) {
   const lastOptions = useRef();
@@ -42,7 +44,7 @@ export default function Renderer({
   let preprocessorError: string | null = null;
   const opts = optionsProp as any;
   const rawData = data as any;
-  if (opts && opts.preProcessorCode) {
+  if (!skipPreprocessor && opts && opts.preProcessorCode) {
     try {
       // eslint-disable-next-line no-new-func
       const fn = new Function(

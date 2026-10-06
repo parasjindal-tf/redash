@@ -95,10 +95,9 @@ export default function SeriesSettings({ options, data, onOptionsChange }: any) 
     ({ oldIndex, newIndex }) => {
       const seriesOptions = [...series];
       seriesOptions.splice(newIndex, 0, ...seriesOptions.splice(oldIndex, 1));
-      // @ts-expect-error ts-migrate(2339) FIXME: Property 'key' does not exist on type 'Boolean'.
       onOptionsChange({
         seriesOptions: fromPairs(
-          map(seriesOptions, (item, zIndex) => [item.key, { ...options.seriesOptions[item.key], zIndex }])
+          map(seriesOptions, (item: any, zIndex) => [item.key, { ...options.seriesOptions[item.key], zIndex }])
         ),
       });
     },

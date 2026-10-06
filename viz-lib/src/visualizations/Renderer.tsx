@@ -38,10 +38,31 @@ export default function Renderer({
     }
   }, [optionsProp, data]);
 
-  // Avoid unnecessary updates (which may be expensive or cause issues with
-  // internal state of some visualizations like Table) - compare options deeply
-  // and use saved reference if nothing changed
-  let options = getOptions(optionsProp, data);
+  let processedData = data;
+  let preprocessorError: string | null = null;
+  const opts = optionsProp as any;
+  const rawData = data as any;
+  if (opts && opts.preProcessorCode) {
+    try {
+      // eslint-disable-next-line no-new-func
+      const fn = new Function(
+        "data",
+        "queries",
+        opts.preProcessorCode + "\nreturn preprocess(data, queries);"
+      );
+      const result = fn(
+        { columns: rawData.columns, rows: [...rawData.rows] },
+        referencedQueries || {}
+      );
+      if (result && result.columns && result.rows) {
+        processedData = result;
+      }
+    } catch (e: any) {
+      preprocessorError = e.message || String(e);
+    }
+  }
+
+  let options = getOptions(optionsProp, processedData);
   if (isEqual(lastOptions.current, options)) {
     options = lastOptions.current;
   }
@@ -50,13 +71,18 @@ export default function Renderer({
   return (
     <div className="visualization-renderer">
       {addonBefore}
+      {preprocessorError && (
+        <div style={{ color: "#ff4d4f", fontSize: 12, padding: "6px 10px", background: "#fff2f0", border: "1px solid #ffccc7", borderRadius: 4, marginBottom: 6 }}>
+          <strong>Preprocessor error:</strong> {preprocessorError}
+        </div>
+      )}
       {/* @ts-expect-error ts-migrate(2769) FIXME: No overload matches this call. */}
       <ErrorBoundary
         ref={errorHandlerRef}
         renderError={() => <ErrorMessage>Error while rendering visualization.</ErrorMessage>}
       >
         <div className="visualization-renderer-wrapper">
-          <Renderer options={options} data={data} visualizationName={visualizationName} {...otherProps} />
+          <Renderer options={options} data={processedData} visualizationName={visualizationName} {...otherProps} />
         </div>
       </ErrorBoundary>
       {addonAfter}

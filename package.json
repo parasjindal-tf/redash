@@ -5,6 +5,7 @@
   "main": "index.js",
   "scripts": {
     "start": "npm-run-all --parallel watch:viz webpack-dev-server",
+    "start:mock": "MOCK_API=true npm-run-all --parallel watch:viz webpack-dev-server",
     "clean": "rm -rf ./client/dist/",
     "build:viz": "pnpm --filter @redash/viz build:babel",
     "build": "pnpm run clean && pnpm run build:viz && NODE_ENV=production webpack",

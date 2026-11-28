@@ -1,0 +1,66 @@
+#!/usr/bin/env bash
+set -e
+
+# Dev database on EC2 (via SSH tunnel) — isolated from production
+export REDASH_DATABASE_URL="${REDASH_DATABASE_URL:-postgresql://postgres@localhost/redash_dev}"
+export REDASH_REDIS_URL="${REDASH_REDIS_URL:-redis://localhost:6379/1}"
+export REDASH_COOKIE_SECRET="${REDASH_COOKIE_SECRET:-dev_cookie_secret}"
+export REDASH_SECRET_KEY="${REDASH_SECRET_KEY:-dev_secret_key}"
+export REDASH_LOG_LEVEL="${REDASH_LOG_LEVEL:-INFO}"
+export FLASK_DEBUG=1
+
+CMD="${1:-help}"
+
+check_tunnel() {
+  nc -z localhost 5432 2>/dev/null || {
+    echo "ERROR: No SSH tunnel detected on port 5432."
+    echo ""
+    echo "Start one with:"
+    echo "  ssh -NfL 5432:localhost:5432 -L 6379:localhost:6379 ubuntu@tf-3p-india-server"
+    echo ""
+    echo "Or set alias: alias redash-tunnel=\"ssh -NfL 5432:localhost:5432 -L 6379:localhost:6379 ubuntu@tf-3p-india-server\""
+    exit 1
+  }
+  echo "SSH tunnel active."
+}
+
+case "$CMD" in
+  server)
+    check_tunnel
+    echo "Starting backend API on http://localhost:5000..."
+    echo "Database: $REDASH_DATABASE_URL"
+    echo "Redis: $REDASH_REDIS_URL"
+    echo ""
+    exec .venv/bin/python manage.py runserver --debugger --reload -h 0.0.0.0
+    ;;
+  worker)
+    check_tunnel
+    echo "Starting RQ worker..."
+    exec .venv/bin/python manage.py rq worker
+    ;;
+  scheduler)
+    check_tunnel
+    echo "Starting RQ scheduler..."
+    exec .venv/bin/python manage.py rq scheduler
+    ;;
+  help)
+    echo "Usage: bin/start-local <command>"
+    echo ""
+    echo "Commands:"
+    echo "  server     Start the Flask API server"
+    echo "  worker     Start an RQ worker"
+    echo "  scheduler  Start the RQ scheduler"
+    echo ""
+    echo "Prerequisites:"
+    echo "  1. SSH tunnel: ssh -NfL 5432:localhost:5432 -L 6379:localhost:6379 ubuntu@tf-3p-india-server"
+    echo "  2. Python deps: uv sync --group all_ds --group dev"
+    echo ""
+    echo "Environment:"
+    echo "  REDASH_DATABASE_URL = $REDASH_DATABASE_URL"
+    echo "  REDASH_REDIS_URL    = $REDASH_REDIS_URL"
+    ;;
+  *)
+    echo "Unknown command: $CMD"
+    exec "$0" help
+    ;;
+esac

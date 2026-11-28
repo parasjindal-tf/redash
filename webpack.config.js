@@ -35,6 +35,7 @@ const isDevelopment = !isProduction;
 const isHotReloadingEnabled =
   isDevelopment && process.env.HOT_RELOAD === "true";
 
+const isMockApi = process.env.MOCK_API === "true";
 const redashBackend = process.env.REDASH_BACKEND || "http://localhost:5001";
 const baseHref = CONFIG.baseHref || "/";
 const staticPath = CONFIG.staticPath || "/static/";
@@ -275,7 +276,7 @@ const config = {
       index: "/static/index.html",
       rewrites: [{ from: /./, to: "/static/index.html" }]
     },
-    proxy: [
+    proxy: isMockApi ? [] : [
       {
         context: [
           "/login",
@@ -300,6 +301,12 @@ const config = {
         secure: false
       }
     ],
+    setupMiddlewares: (middlewares, devServer) => {
+      if (isMockApi) {
+        require("./client/mock/middleware")(devServer.app);
+      }
+      return middlewares;
+    },
     hot: isHotReloadingEnabled,
     client: {
       overlay: {

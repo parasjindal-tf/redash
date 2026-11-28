@@ -111,7 +111,9 @@ export default function VisualizationRenderer(props) {
   }
 
   const effectiveType = showDataTable && !isTableViz ? "TABLE" : visualization.type;
-  const effectiveOptions = showDataTable && !isTableViz ? { itemsPerPage: 25 } : options;
+  const effectiveOptions = showDataTable && !isTableViz
+    ? { itemsPerPage: 25 }
+    : options;
 
   const toggleButton = !isTableViz ? (
     <PlainButton
@@ -143,7 +145,7 @@ export default function VisualizationRenderer(props) {
       type={effectiveType}
       options={effectiveOptions}
       data={processedData}
-      referencedQueries={refQueryData}
+      skipPreprocessor
       visualizationName={visualization.name}
       addonBefore={
         <>

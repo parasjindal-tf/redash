@@ -1,6 +1,11 @@
 #!/usr/bin/env bash
 set -e
 
+# Personal settings (DB password, live secrets, tunnel targets) — outside the repo, never committed.
+DEV_ENV_FILE="${REDASH_DEV_ENV_FILE:-$HOME/redash-dev.env}"
+# shellcheck disable=SC1090
+[ -f "$DEV_ENV_FILE" ] && source "$DEV_ENV_FILE"
+
 # Dev database on EC2 (via SSH tunnel) — isolated from production
 export REDASH_DATABASE_URL="${REDASH_DATABASE_URL:-postgresql://postgres@localhost/redash_dev}"
 export REDASH_REDIS_URL="${REDASH_REDIS_URL:-redis://localhost:6379/1}"
@@ -9,26 +14,79 @@ export REDASH_SECRET_KEY="${REDASH_SECRET_KEY:-dev_secret_key}"
 export REDASH_LOG_LEVEL="${REDASH_LOG_LEVEL:-INFO}"
 export FLASK_DEBUG=1
 
+# Postgres/Redis on the server are not published on the host, so tunnel to their container IPs.
+TUNNEL_SSH_HOST="${REDASH_TUNNEL_SSH_HOST:-tf-3p-india}"
+TUNNEL_PG_PORT="${REDASH_TUNNEL_PG_PORT:-5432}"
+TUNNEL_PG_TARGET="${REDASH_TUNNEL_PG_TARGET:-172.18.0.2:5432}"
+TUNNEL_REDIS_PORT="${REDASH_TUNNEL_REDIS_PORT:-6379}"
+TUNNEL_REDIS_TARGET="${REDASH_TUNNEL_REDIS_TARGET:-}"
+
 CMD="${1:-help}"
 
+tunnel_is_up() {
+  nc -z localhost "$TUNNEL_PG_PORT" 2>/dev/null && nc -z localhost "$TUNNEL_REDIS_PORT" 2>/dev/null
+}
+
 check_tunnel() {
-  nc -z localhost 5432 2>/dev/null || {
-    echo "ERROR: No SSH tunnel detected on port 5432."
-    echo ""
-    echo "Start one with:"
-    echo "  ssh -NfL 5432:localhost:5432 -L 6379:localhost:6379 ubuntu@tf-3p-india-server"
-    echo ""
-    echo "Or set alias: alias redash-tunnel=\"ssh -NfL 5432:localhost:5432 -L 6379:localhost:6379 ubuntu@tf-3p-india-server\""
+  tunnel_is_up || {
+    echo "ERROR: No SSH tunnel on ports $TUNNEL_PG_PORT/$TUNNEL_REDIS_PORT."
+    echo "Start one with: bin/start-local tunnel"
     exit 1
   }
   echo "SSH tunnel active."
 }
 
+open_tunnel() {
+  if tunnel_is_up; then
+    echo "SSH tunnel already active."
+    return
+  fi
+  [ -n "$TUNNEL_REDIS_TARGET" ] || {
+    echo "ERROR: set REDASH_TUNNEL_REDIS_TARGET (redis container IP:6379) in $DEV_ENV_FILE"
+    exit 1
+  }
+  echo "Opening SSH tunnel to $TUNNEL_SSH_HOST..."
+  ssh -fN -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 \
+    -L "$TUNNEL_PG_PORT:$TUNNEL_PG_TARGET" \
+    -L "$TUNNEL_REDIS_PORT:$TUNNEL_REDIS_TARGET" \
+    "$TUNNEL_SSH_HOST"
+  echo "SSH tunnel active."
+}
+
+prefix() {
+  awk -v p="$1" '{ print p $0; fflush() }'
+}
+
+stop_all_on_exit() {
+  trap 'trap - INT TERM EXIT; echo; echo "Stopping..."; kill 0' INT TERM EXIT
+}
+
 case "$CMD" in
+  all)
+    open_tunnel
+    stop_all_on_exit
+    "$0" server 2>&1 | prefix "[server] " &
+    "$0" worker 2>&1 | prefix "[worker] " &
+    REDASH_BACKEND="http://localhost:5000" pnpm start 2>&1 | prefix "[web]    " &
+    wait
+    ;;
+  backend)
+    open_tunnel
+    stop_all_on_exit
+    "$0" server 2>&1 | prefix "[server] " &
+    "$0" worker 2>&1 | prefix "[worker] " &
+    wait
+    ;;
+  tunnel)
+    open_tunnel
+    ;;
+  tunnel-stop)
+    pkill -f "ssh -fN .*$TUNNEL_SSH_HOST" && echo "SSH tunnel closed." || echo "No SSH tunnel running."
+    ;;
   server)
     check_tunnel
     echo "Starting backend API on http://localhost:5000..."
-    echo "Database: $REDASH_DATABASE_URL"
+    echo "Database: ${REDASH_DATABASE_URL%%://*}://...@${REDASH_DATABASE_URL##*@}"
     echo "Redis: $REDASH_REDIS_URL"
     echo ""
     exec .venv/bin/python manage.py runserver --debugger --reload -h 0.0.0.0
@@ -47,17 +105,15 @@ case "$CMD" in
     echo "Usage: bin/start-local <command>"
     echo ""
     echo "Commands:"
-    echo "  server     Start the Flask API server"
-    echo "  worker     Start an RQ worker"
-    echo "  scheduler  Start the RQ scheduler"
+    echo "  all          Tunnel + server + worker + frontend (Ctrl+C stops all)"
+    echo "  backend      Tunnel + server + worker (Ctrl+C stops both)"
+    echo "  tunnel       Open the SSH tunnel only"
+    echo "  tunnel-stop  Close the SSH tunnel"
+    echo "  server       Start the Flask API server"
+    echo "  worker       Start an RQ worker"
+    echo "  scheduler    Start the RQ scheduler (don't use with redash_dev)"
     echo ""
-    echo "Prerequisites:"
-    echo "  1. SSH tunnel: ssh -NfL 5432:localhost:5432 -L 6379:localhost:6379 ubuntu@tf-3p-india-server"
-    echo "  2. Python deps: uv sync --group all_ds --group dev"
-    echo ""
-    echo "Environment:"
-    echo "  REDASH_DATABASE_URL = $REDASH_DATABASE_URL"
-    echo "  REDASH_REDIS_URL    = $REDASH_REDIS_URL"
+    echo "Settings file: $DEV_ENV_FILE"
     ;;
   *)
     echo "Unknown command: $CMD"

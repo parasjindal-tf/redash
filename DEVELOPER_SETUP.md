@@ -267,7 +267,7 @@ docker compose -f docker-compose.split-test.yml up -d
 docker compose -f docker-compose.split-test.yml down -v
 ```
 
-**Rollback:** restore the backed-up compose file (old single image) and `docker-compose up -d --remove-orphans`.
+**Rollback:** restore the backed-up compose file (old single image) and `docker-compose up -d`.
 
 ---
 
@@ -314,7 +314,7 @@ GitHub "Run workflow" (component + branch)
    # copy docker-compose.production.yml to /opt/redash/docker-compose.yml
    aws ecr get-login-password --region ap-south-1 | sudo docker login --username AWS --password-stdin 864981728915.dkr.ecr.ap-south-1.amazonaws.com
    sudo docker-compose pull
-   sudo docker-compose up -d --remove-orphans
+   sudo docker-compose up -d
    sudo docker-compose ps
    ```
 3. Check http://43.205.7.218:5000. From now on every deploy is the GitHub button.
@@ -322,7 +322,7 @@ GitHub "Run workflow" (component + branch)
 **Notes:**
 - The server runs old `docker-compose` 1.22 — use `docker-compose`, not `docker compose`
 - Restarting the backend can interrupt queries running at that moment — avoid peak hours
-- Rollback: re-run the workflow on an older commit, or restore `docker-compose.yml.backup` and run `docker-compose up -d --remove-orphans`
+- Rollback: re-run the workflow on an older commit, or restore `docker-compose.yml.backup` and run `docker-compose up -d`
 - Failed builds are visible in CodeBuild logs; the SSM output from the server is printed in the build log
 
 ---

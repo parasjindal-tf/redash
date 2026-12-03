@@ -50,9 +50,19 @@ server {
   resolver 127.0.0.11 valid=10s ipv6=off;
   set $backend http://server:5000;
 
+  # The host's nginx (HTTPS for redash.threadfactory.in) proxies to us through
+  # Docker, so take the real visitor IP from its X-Forwarded-For. Only trusted
+  # for connections from inside the host/Docker; direct visitors on :5000 keep
+  # their own IP and cannot spoof it.
+  set_real_ip_from 172.16.0.0/12;
+  set_real_ip_from 127.0.0.1;
+  real_ip_header X-Forwarded-For;
+  real_ip_recursive on;
+
   proxy_set_header Host $http_host;
   proxy_set_header X-Real-IP $remote_addr;
-  proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+  # Exactly one IP, so Redash (REDASH_PROXIES_COUNT=1) rate-limits per visitor
+  proxy_set_header X-Forwarded-For $remote_addr;
   proxy_set_header X-Forwarded-Proto $http_x_forwarded_proto;
   proxy_buffer_size 8k;
 

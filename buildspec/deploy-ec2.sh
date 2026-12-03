@@ -2,7 +2,7 @@
 # Deploys a freshly pushed image to the Redash EC2 host via SSM Run Command.
 # Called from the buildspec post_build phase.
 #
-# Usage: buildspec/deploy-ec2.sh <image-repo-uri> "<compose services>" <run_migrations>
+# Usage: buildspec/deploy-ec2.sh <image-repo-uri> "<compose services>"
 #
 # Required env (CodeBuild): AWS_REGION, EC2_INSTANCE_ID
 # Optional env:             COMPOSE_DIR (default /opt/redash)
@@ -10,7 +10,6 @@ set -euo pipefail
 
 IMAGE_REPO_URI="$1"
 SERVICES="$2"
-RUN_MIGRATIONS="${3:-false}"
 COMPOSE_DIR="${COMPOSE_DIR:-/opt/redash}"
 REGISTRY="${IMAGE_REPO_URI%%/*}"
 
@@ -33,12 +32,10 @@ fi
 aws ecr get-login-password --region "$AWS_REGION" | docker login --username AWS --password-stdin "$REGISTRY"
 docker-compose pull $SERVICES
 
-if [ "$RUN_MIGRATIONS" = "true" ]; then
-  echo "Running database migrations..."
-  docker-compose run --rm server manage db upgrade
-fi
-
-docker-compose up -d $SERVICES
+# --no-deps: restart only the services this pipeline owns. Without it,
+# "up -d nginx" would also recreate "server" if a newer backend image was
+# already pulled by a concurrent backend deploy.
+docker-compose up -d --no-deps $SERVICES
 docker image prune -f
 docker-compose ps
 EOF

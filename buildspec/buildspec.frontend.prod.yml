@@ -7,7 +7,6 @@ env:
         DOCKERFILE: "Dockerfile.frontend"
         # docker-compose services on the EC2 host that run this image
         DEPLOY_SERVICES: "nginx"
-        RUN_MIGRATIONS: "false"
         # Dockerfiles use BuildKit features (cache mounts, heredocs, TARGETPLATFORM)
         DOCKER_BUILDKIT: "1"
         # EC2_INSTANCE_ID is set on the CodeBuild project (buildspec values would override it)
@@ -39,7 +38,7 @@ phases:
             - 'docker push "$REPO_URI:latest"'
             - 'echo "Image pushed: $REPO_URI:$IMAGE_TAG"'
             - 'echo "Deploying to EC2 via SSM..."'
-            - 'bash buildspec/deploy-ec2.sh "$REPO_URI" "$DEPLOY_SERVICES" "$RUN_MIGRATIONS"'
+            - 'bash buildspec/deploy-ec2.sh "$REPO_URI" "$DEPLOY_SERVICES"'
             - 'echo "Build and deploy completed successfully: $REPO_URI:$IMAGE_TAG"'
             # CodePipeline expects the build to produce an output artifact
             - 'echo "$REPO_URI:$IMAGE_TAG" > deployed-image.txt'

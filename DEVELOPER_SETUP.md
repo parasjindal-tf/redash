@@ -280,12 +280,12 @@ GitHub "Run workflow" (component + branch)
   → aws codepipeline start-pipeline-execution
     → CodePipeline: Source (GitHub) → Build (CodeBuild)
       → CodeBuild: docker build → push to ECR → SSM command to EC2
-        → EC2: docker-compose pull / (migrate) / up -d / image prune
+        → EC2: docker-compose pull / up -d / image prune
 ```
 
 **Files:**
 - `.github/workflows/trigger-pipeline.yml` — manual trigger; choose `both`, `backend` or `frontend` and a branch or commit SHA
-- `buildspec/buildspec.backend.prod.yml` — builds `Dockerfile.backend`, pushes `threadfactory-redash-backend`, runs `manage db upgrade`, then deploys `server scheduler scheduled_worker adhoc_worker worker`
+- `buildspec/buildspec.backend.prod.yml` — builds `Dockerfile.backend`, pushes `threadfactory-redash-backend`, deploys `server scheduler scheduled_worker adhoc_worker worker`
 - `buildspec/buildspec.frontend.prod.yml` — builds `Dockerfile.frontend`, pushes `threadfactory-redash-frontend`, deploys `nginx` only
 - `buildspec/deploy-ec2.sh` — sends the deploy command via SSM, waits for it, prints the host output and fails the build on failure
 
@@ -351,7 +351,7 @@ bin/start-local server
 
 # Deploy: GitHub → Actions → "Trigger CodePipeline" → Run workflow
 #   component: frontend  → only nginx restarts
-#   component: backend   → migrations run, server/scheduler/workers restart
+#   component: backend   → server/scheduler/workers restart
 #   component: both      → both pipelines run
 ```
 

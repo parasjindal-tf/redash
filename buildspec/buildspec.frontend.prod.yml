@@ -1,0 +1,49 @@
+version: 0.2
+
+env:
+    variables:
+        AWS_ACCOUNT_ID: "864981728915"
+        ECR_REPO: "threadfactory-redash-frontend"
+        DOCKERFILE: "Dockerfile.frontend"
+        # docker-compose services on the EC2 host that run this image
+        DEPLOY_SERVICES: "nginx"
+        RUN_MIGRATIONS: "false"
+        # Dockerfiles use BuildKit features (cache mounts, heredocs, TARGETPLATFORM)
+        DOCKER_BUILDKIT: "1"
+        # EC2_INSTANCE_ID is set on the CodeBuild project (buildspec values would override it)
+
+phases:
+    pre_build:
+        on-failure: ABORT
+        commands:
+            - "set -e"
+            - 'echo "===== Redash frontend production build started on $(date) ====="'
+            - 'echo "AWS Region: $AWS_REGION"'
+            - "export REPO_URI=$AWS_ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com/$ECR_REPO"
+            - 'echo "Logging in to Amazon ECR..."'
+            - 'aws ecr get-login-password --region "$AWS_REGION" | docker login --username AWS --password-stdin "$REPO_URI"'
+            - 'export COMMIT_ID=$(echo "$CODEBUILD_RESOLVED_SOURCE_VERSION" | cut -c1-7)'
+            - "export IMAGE_TAG=build-prod-$(date +%Y%m%d-%H%M)-$COMMIT_ID"
+            - 'echo "Image tag will be: $IMAGE_TAG"'
+
+    build:
+        on-failure: ABORT
+        commands:
+            - 'echo "Building Redash frontend image for production..."'
+            - 'docker build -f "$DOCKERFILE" -t "$REPO_URI:$IMAGE_TAG" -t "$REPO_URI:latest" .'
+
+    post_build:
+        commands:
+            - 'echo "Pushing Docker image to ECR..."'
+            - 'docker push "$REPO_URI:$IMAGE_TAG"'
+            - 'docker push "$REPO_URI:latest"'
+            - 'echo "Image pushed: $REPO_URI:$IMAGE_TAG"'
+            - 'echo "Deploying to EC2 via SSM..."'
+            - 'bash buildspec/deploy-ec2.sh "$REPO_URI" "$DEPLOY_SERVICES" "$RUN_MIGRATIONS"'
+            - 'echo "Build and deploy completed successfully: $REPO_URI:$IMAGE_TAG"'
+            # CodePipeline expects the build to produce an output artifact
+            - 'echo "$REPO_URI:$IMAGE_TAG" > deployed-image.txt'
+
+artifacts:
+    files:
+        - deployed-image.txt

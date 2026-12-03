@@ -1,6 +1,6 @@
 version: "2"
 x-redash-service: &redash-service
-  image: 864981728915.dkr.ecr.ap-south-1.amazonaws.com/redash-backend:latest
+  image: 864981728915.dkr.ecr.ap-south-1.amazonaws.com/threadfactory-redash-backend:latest
   depends_on:
     - postgres
     - redis
@@ -10,8 +10,6 @@ services:
   server:
     <<: *redash-service
     command: server
-    ports:
-      - "5000:5000"
     environment:
       REDASH_WEB_WORKERS: 4
   scheduler:
@@ -39,9 +37,10 @@ services:
       - /opt/redash/postgres-data:/var/lib/postgresql/data
     restart: always
   nginx:
-    image: 864981728915.dkr.ecr.ap-south-1.amazonaws.com/redash-frontend:latest
+    image: 864981728915.dkr.ecr.ap-south-1.amazonaws.com/threadfactory-redash-frontend:latest
+    # Same public port as before the split, so REDASH_HOST and existing links keep working
     ports:
-      - "80:80"
+      - "5000:80"
     depends_on:
       - server
     links:

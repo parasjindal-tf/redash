@@ -1,0 +1,72 @@
+# Local test of the split frontend/backend images before deploying them.
+# Mirrors docker-compose.production.yml, but builds the images locally and
+# uses a throwaway Postgres/Redis. Runs as its own project, so it does not
+# touch the regular dev stack (compose.yaml).
+#
+#   docker compose -f docker-compose.split-test.yml build
+#   docker compose -f docker-compose.split-test.yml run --rm server create_db
+#   docker compose -f docker-compose.split-test.yml up -d
+#   open http://localhost:5000
+#   docker compose -f docker-compose.split-test.yml down -v   # clean up
+name: redash-split-test
+x-redash-service: &redash-service
+  build:
+    context: .
+    dockerfile: Dockerfile.backend
+  image: threadfactory-redash-backend:local
+  depends_on:
+    - postgres
+    - redis
+  env_file:
+    - .env
+  environment: &redash-environment
+    REDASH_LOG_LEVEL: "INFO"
+    REDASH_REDIS_URL: "redis://redis:6379/0"
+    REDASH_DATABASE_URL: "postgresql://postgres@postgres/postgres"
+    REDASH_RATELIMIT_ENABLED: "false"
+  restart: unless-stopped
+services:
+  server:
+    <<: *redash-service
+    command: server
+    environment:
+      <<: *redash-environment
+      REDASH_WEB_WORKERS: 4
+  scheduler:
+    <<: *redash-service
+    command: scheduler
+  scheduled_worker:
+    <<: *redash-service
+    command: worker
+  adhoc_worker:
+    <<: *redash-service
+    command: worker
+  worker:
+    <<: *redash-service
+    command: worker
+    environment:
+      <<: *redash-environment
+      QUEUES: "periodic emails default"
+      WORKERS_COUNT: 1
+  redis:
+    image: redis:5.0-alpine
+    restart: unless-stopped
+  postgres:
+    image: postgres:9.6-alpine
+    environment:
+      POSTGRES_HOST_AUTH_METHOD: "trust"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    restart: unless-stopped
+  nginx:
+    build:
+      context: .
+      dockerfile: Dockerfile.frontend
+    image: threadfactory-redash-frontend:local
+    ports:
+      - "5000:80"
+    depends_on:
+      - server
+    restart: unless-stopped
+volumes:
+  postgres-data:

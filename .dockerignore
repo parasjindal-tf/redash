@@ -13,3 +13,4 @@ venv/
 /netlify.toml
 /setup/
 client/mock/
+.env

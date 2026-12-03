@@ -1,0 +1,84 @@
+name: Trigger CodePipeline
+
+on:
+    workflow_dispatch:
+        inputs:
+            component:
+                description: "What to deploy to production"
+                required: true
+                type: choice
+                options:
+                    - both
+                    - backend
+                    - frontend
+                default: both
+            ref:
+                description: "Branch name or Commit SHA to build"
+                required: true
+                default: "master"
+
+jobs:
+    trigger:
+        runs-on: ubuntu-latest
+        permissions:
+            id-token: write
+            contents: read
+
+        env:
+            AWS_REGION: ${{ secrets.AWS_REGION }}
+            BACKEND_PIPELINE_NAME: threadfactory-redash-backend-prod-pipeline
+            FRONTEND_PIPELINE_NAME: threadfactory-redash-frontend-prod-pipeline
+
+        steps:
+            - name: Configure AWS credentials (OIDC)
+              uses: aws-actions/configure-aws-credentials@v3
+              with:
+                  role-to-assume: ${{ secrets.AWS_ROLE_TO_ASSUME }}
+                  aws-region: ${{ env.AWS_REGION }}
+
+            - name: Resolve ref to commit SHA
+              id: sha
+              run: |
+                  REF="${{ github.event.inputs.ref }}"
+                  echo "Resolving ref: $REF"
+
+                  if [[ "$REF" =~ ^[0-9a-f]{40}$ ]]; then
+                    # Raw commit SHA
+                    SHA="$REF"
+                  else
+                    # Branch name → resolve via GitHub API
+                    SHA=$(gh api repos/${{ github.repository }}/commits/$REF --jq .sha)
+                  fi
+
+                  echo "Resolved SHA: $SHA"
+                  echo "sha=$SHA" >> $GITHUB_OUTPUT
+              env:
+                  GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+            - name: Select pipelines based on component
+              id: pipeline
+              run: |
+                  case "${{ github.event.inputs.component }}" in
+                    backend)  PIPELINES="${{ env.BACKEND_PIPELINE_NAME }}" ;;
+                    frontend) PIPELINES="${{ env.FRONTEND_PIPELINE_NAME }}" ;;
+                    *)        PIPELINES="${{ env.BACKEND_PIPELINE_NAME }} ${{ env.FRONTEND_PIPELINE_NAME }}" ;;
+                  esac
+
+                  echo "Selected pipelines: $PIPELINES"
+                  echo "pipelines=$PIPELINES" >> $GITHUB_OUTPUT
+
+            - name: Trigger CodePipeline with commit SHA
+              run: |
+                  COMMIT_SHA="${{ steps.sha.outputs.sha }}"
+
+                  for PIPELINE_NAME in ${{ steps.pipeline.outputs.pipelines }}; do
+                    echo "Triggering pipeline: $PIPELINE_NAME for commit $COMMIT_SHA"
+
+                    aws codepipeline start-pipeline-execution \
+                      --name "$PIPELINE_NAME" \
+                      --source-revisions actionName=Source,revisionType=COMMIT_ID,revisionValue=$COMMIT_SHA
+                  done
+
+            - name: Confirm Pipeline Trigger
+              run: |
+                  echo "✅ Pipelines ${{ steps.pipeline.outputs.pipelines }} triggered for commit ${{ steps.sha.outputs.sha }}"

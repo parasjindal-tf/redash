@@ -1,4 +1,4 @@
-FROM node:24-bookworm AS builder
+FROM public.ecr.aws/docker/library/node:24-bookworm AS builder
 
 RUN npm install --global pnpm@10.30.3
 
@@ -20,52 +20,65 @@ RUN --mount=type=cache,id=pnpm-store,target=/frontend/.cache/pnpm,uid=1001,gid=1
 COPY --chown=redash client /frontend/client
 COPY --chown=redash webpack.config.js /frontend/
 
-RUN --mount=type=cache,id=pnpm-store,target=/frontend/.cache/pnpm,uid=1001,gid=1001 \
+# The backend image has no asset-manifest.json, so server-rendered pages
+# (login, setup, reset, invite) fall back to the unhashed /static/server.css.
+RUN --mount=type=cache,id=pnpm-store,target=/frontend/.cache/pnpm,uid=1001,gid=1001 <<EOF
+  set -e
   pnpm run build
+  cp client/dist/server.*.css client/dist/server.css
+EOF
 
-# --- Production: nginx serving static files + API proxy ---
-FROM nginx:stable-alpine
+# --- Production: nginx serving the SPA + static files, proxying backend routes ---
+FROM public.ecr.aws/docker/library/nginx:stable-alpine
 
 COPY --from=builder /frontend/client/dist /usr/share/nginx/html/static
 
 COPY <<'EOF' /etc/nginx/conf.d/default.conf
-upstream backend {
-  server server:5000;
-}
-
 server {
   listen 80 default;
+
+  # CSV upload accepts files up to 50MB (MAX_CSV_SIZE)
+  client_max_body_size 50m;
 
   gzip on;
   gzip_types text/css application/javascript application/json image/svg+xml;
   gzip_proxied any;
   gzip_min_length 256;
 
-  # Static files — served directly by nginx, no backend hit
+  # Resolve the backend through Docker DNS on every request, so a recreated
+  # backend container (new IP) does not require restarting nginx.
+  resolver 127.0.0.11 valid=10s ipv6=off;
+  set $backend http://server:5000;
+
+  proxy_set_header Host $http_host;
+  proxy_set_header X-Real-IP $remote_addr;
+  proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+  proxy_set_header X-Forwarded-Proto $http_x_forwarded_proto;
+  proxy_buffer_size 8k;
+
+  # Backend routes: API, auth and server-rendered pages, health checks
+  location ~ ^/(api|login|logout|invite|reset|verify|forgot|verification_email|setup|oauth|saml|ldap|remote_user|ping|status\.json)(/|$) {
+    proxy_pass $backend;
+  }
+
+  # Hashed build assets
   location /static/ {
     alias /usr/share/nginx/html/static/;
     expires 1y;
     add_header Cache-Control "public, immutable";
-    try_files $uri @backend;
   }
 
-  # API, auth, and all other routes — proxy to backend
+  # Unhashed files must not be cached long-term
+  location ~ ^/static/(index\.html|multi_org\.html|server\.css)$ {
+    root /usr/share/nginx/html;
+    add_header Cache-Control "no-cache";
+  }
+
+  # Everything else is a client-side route of the single-page app
   location / {
-    proxy_set_header Host $http_host;
-    proxy_set_header X-Real-IP $remote_addr;
-    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-    proxy_set_header X-Forwarded-Proto $http_x_forwarded_proto;
-    proxy_buffer_size 8k;
-    proxy_pass http://backend;
-  }
-
-  # Fallback for static files not found — let backend handle
-  location @backend {
-    proxy_set_header Host $http_host;
-    proxy_set_header X-Real-IP $remote_addr;
-    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-    proxy_set_header X-Forwarded-Proto $http_x_forwarded_proto;
-    proxy_pass http://backend;
+    root /usr/share/nginx/html/static;
+    try_files /index.html =404;
+    add_header Cache-Control "no-cache";
   }
 }
 EOF

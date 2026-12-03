@@ -45,38 +45,22 @@ bin/start-local server
 # Press Ctrl+C to stop
 ```
 
-### Step 4: Deploy split Docker images (when ready)
+### Step 4: Deploy (CI/CD pipeline)
+
+Deploys are started from GitHub, not from your laptop. See [section 6](#6-cicd-pipeline-github-actions--codepipeline--codebuild--ec2) for the one-time AWS setup.
+
+1. GitHub → **Actions → Trigger CodePipeline → Run workflow**
+2. Pick `both`, `backend` or `frontend`, and the branch (default `master`)
+3. Wait ~10–15 minutes, then check http://43.205.7.218:5000
+
+Before the first deploy, test the split images locally:
 
 ```bash
-# Build both images
-docker build -f Dockerfile.frontend -t 864981728915.dkr.ecr.ap-south-1.amazonaws.com/redash-frontend:latest .
-docker build -f Dockerfile.backend -t 864981728915.dkr.ecr.ap-south-1.amazonaws.com/redash-backend:latest .
-
-# Login to ECR
-aws ecr get-login-password --region ap-south-1 | docker login --username AWS --password-stdin 864981728915.dkr.ecr.ap-south-1.amazonaws.com
-
-# Create the new ECR repository for frontend
-aws ecr create-repository --repository-name redash-frontend --region ap-south-1
-
-# Push both images
-docker push 864981728915.dkr.ecr.ap-south-1.amazonaws.com/redash-frontend:latest
-docker push 864981728915.dkr.ecr.ap-south-1.amazonaws.com/redash-backend:latest
-
-# On the server: swap compose file
-ssh ubuntu@tf-3p-india-server
-sudo cp /opt/redash/docker-compose.yml /opt/redash/docker-compose.yml.backup
-# Copy docker-compose.production.yml to /opt/redash/docker-compose.yml
-cd /opt/redash
-docker compose pull
-docker compose up -d
-
-# Verify everything is running
-docker compose ps
-curl -s http://localhost/api/session | head -c 100
-
-# If anything goes wrong — instant rollback:
-sudo cp /opt/redash/docker-compose.yml.backup /opt/redash/docker-compose.yml
-docker compose up -d
+docker compose -f docker-compose.split-test.yml build
+docker compose -f docker-compose.split-test.yml run --rm server create_db
+docker compose -f docker-compose.split-test.yml up -d
+# → http://localhost:5000 (create an admin user on the setup page)
+docker compose -f docker-compose.split-test.yml down -v   # clean up
 ```
 
 ---
@@ -88,10 +72,10 @@ This guide covers how to run Redash locally without Docker and deploy modular im
 ```
 Local Dev (zero Docker)                    Production (EC2)
 ───────────────────────                    ────────────────
-pnpm start:mock (frontend)                redash-frontend (nginx + static)
-bin/start-local server (Flask)             redash-backend (Python API)
-  │                                        redash-backend (workers × 3)
-  │  SSH tunnel                            redash-backend (scheduler)
+pnpm start:mock (frontend)                threadfactory-redash-frontend (nginx :5000)
+bin/start-local server (Flask)             threadfactory-redash-backend (server)
+  │                                        threadfactory-redash-backend (workers × 3)
+  │  SSH tunnel                            threadfactory-redash-backend (scheduler)
   │                                          │
   ├──── postgresql://localhost/redash_dev ──► Postgres (same container, separate DB)
   └──── redis://localhost:6379/1 ──────────► Redis (same container, separate namespace)
@@ -223,62 +207,123 @@ REDASH_SECRET_KEY=dev_secret_key
 ### 5. Split Docker images
 
 **Files added:**
-- `Dockerfile.frontend` — Node build → nginx + static files (~50MB image)
-- `Dockerfile.backend` — Python + deps only, no Node (~500MB image)
-- `docker-compose.production.yml` — replaces current `/opt/redash/docker-compose.yml`
+- `Dockerfile.frontend` — Node build → nginx serving the app and static files
+- `Dockerfile.backend` — Python + deps only, no Node, no frontend build
+- `docker-compose.production.yml` — replaces `/opt/redash/docker-compose.yml` on the server
+- `docker-compose.split-test.yml` — builds both images locally and runs the production layout with a throwaway database
 
 **Current (single image):**
 ```
-Dockerfile → redash-tf-custom:latest (~2GB)
-├── Node toolchain + frontend build
-├── Python + all data source drivers
-└── Used by: nginx proxy, server, scheduler, 3 workers
+Dockerfile → redash-tf-custom:latest
+├── Frontend build (Node stage, not shipped) + Python + all data source drivers
+└── Used by: server, scheduler, 3 workers (users hit gunicorn directly on :5000)
 ```
 
-**Proposed (split images):**
+**Split images:**
 ```
-Dockerfile.frontend → redash-frontend:latest (~50MB)
-├── nginx + pre-built static files
-├── Serves CSS/JS/images directly (faster than current setup)
-└── Proxies /api/* to backend
+Dockerfile.frontend → threadfactory-redash-frontend:latest
+├── nginx + pre-built JS/CSS (+ index.html)
+├── Serves the app and /static/* itself
+└── Proxies /api, /login, /logout, /invite, /reset, /verify, /forgot, /setup,
+    /oauth, /saml, /ldap, /remote_user, /ping, /status.json to the backend
 
-Dockerfile.backend → redash-backend:latest (~500MB)
+Dockerfile.backend → threadfactory-redash-backend:latest
 ├── Python + all data source drivers
-├── No Node.js, no frontend code
+├── No frontend code
 └── Used by: server, scheduler, 3 workers
 ```
 
 **Impact:**
-- Frontend-only change → rebuild ~50MB image in ~1 min (vs ~10 min today)
-- Backend-only change → rebuild ~500MB image in ~3 min, frontend stays running
-- Total image size: ~550MB (vs ~2GB today)
-- Runtime behavior: identical — same APIs, same DB, same workers
-- Static files served by nginx directly (currently everything proxies through Python)
+- Frontend-only change → only the frontend image is rebuilt and only `nginx` restarts
+- Backend-only change → only the backend image is rebuilt, nginx keeps running
+  (nginx re-resolves the backend through Docker DNS, so no nginx restart is needed)
+- Backend image size is about the same as today's image (the old one already left Node out); the frontend image is small. Compare with `docker images`
+- Runtime behavior: same APIs, same DB, same workers
+
+**Ports (unchanged for users):**
+- Public port stays **5000**: nginx now listens there (`"5000:80"`) instead of gunicorn
+- `REDASH_HOST` and existing links stay valid; the backend is no longer published on the host
+- Port 8080 is only the local webpack dev server, unrelated to production
+
+**nginx details** (in `Dockerfile.frontend`):
+- App routes (`/`, `/queries/1`, ...) are served from `index.html` by nginx
+- `client_max_body_size 50m` — CSV upload allows up to 50 MB
+- `server.css` is copied to an unhashed name, because the backend image has no `asset-manifest.json` and falls back to `/static/server.css` for the login/setup/reset pages
+- Base images come from `public.ecr.aws` (avoids Docker Hub rate limits)
 
 **What does NOT change:**
 - Postgres — same container, same bind mount, same data
 - Redis — same container
 - `/opt/redash/env` — same environment file
-- API endpoints, authentication, workers — identical
-- Database schema, migrations — identical
+- API endpoints, authentication, database schema, migrations
 
-**Build and deploy:**
+**Test locally first** (needs only Docker):
 ```bash
-# Build (can run in parallel, or in CI)
-docker build -f Dockerfile.frontend -t 864981728915.dkr.ecr.ap-south-1.amazonaws.com/redash-frontend:latest .
-docker build -f Dockerfile.backend -t 864981728915.dkr.ecr.ap-south-1.amazonaws.com/redash-backend:latest .
-
-# Push to ECR
-docker push 864981728915.dkr.ecr.ap-south-1.amazonaws.com/redash-frontend:latest
-docker push 864981728915.dkr.ecr.ap-south-1.amazonaws.com/redash-backend:latest
-
-# On server
-cp docker-compose.production.yml /opt/redash/docker-compose.yml
-docker compose pull
-docker compose up -d
+docker compose -f docker-compose.split-test.yml build
+docker compose -f docker-compose.split-test.yml run --rm server create_db
+docker compose -f docker-compose.split-test.yml up -d
+# open http://localhost:5000, check: styled login/setup, queries run,
+# refresh on /queries/new works, a >1MB CSV uploads
+docker compose -f docker-compose.split-test.yml down -v
 ```
 
-**Rollback:** Change compose file back to old single image and `docker compose up -d`.
+**Rollback:** restore the backed-up compose file (old single image) and `docker-compose up -d --remove-orphans`.
+
+---
+
+### 6. CI/CD pipeline (GitHub Actions → CodePipeline → CodeBuild → EC2)
+
+Same shape as `thread-factory-service`, but the last step deploys to the EC2 host over SSM instead of ECS. Production only (no staging).
+
+```
+GitHub "Run workflow" (component + branch)
+  → aws codepipeline start-pipeline-execution
+    → CodePipeline: Source (GitHub) → Build (CodeBuild)
+      → CodeBuild: docker build → push to ECR → SSM command to EC2
+        → EC2: docker-compose pull / (migrate) / up -d / image prune
+```
+
+**Files:**
+- `.github/workflows/trigger-pipeline.yml` — manual trigger; choose `both`, `backend` or `frontend` and a branch or commit SHA
+- `buildspec/buildspec.backend.prod.yml` — builds `Dockerfile.backend`, pushes `threadfactory-redash-backend`, runs `manage db upgrade`, then deploys `server scheduler scheduled_worker adhoc_worker worker`
+- `buildspec/buildspec.frontend.prod.yml` — builds `Dockerfile.frontend`, pushes `threadfactory-redash-frontend`, deploys `nginx` only
+- `buildspec/deploy-ec2.sh` — sends the deploy command via SSM, waits for it, prints the host output and fails the build on failure
+
+**Image tags:** `build-prod-<yyyymmdd-hhmm>-<commit7>` and `latest` (the server runs `latest`).
+
+**AWS resources (one-time):**
+
+| Resource | Name |
+|---|---|
+| ECR repositories | `threadfactory-redash-backend`, `threadfactory-redash-frontend` |
+| CodeBuild projects | `threadfactory-redash-backend-prod`, `threadfactory-redash-frontend-prod` |
+| CodePipelines | `threadfactory-redash-backend-prod-pipeline`, `threadfactory-redash-frontend-prod-pipeline` |
+| EC2 instance role | `threadfactory-redash-ec2-role` (`AmazonSSMManagedInstanceCore`, `AmazonEC2ContainerRegistryReadOnly`) |
+
+- CodeBuild: Ubuntu `aws/codebuild/standard:7.0`, privileged mode on, 4 vCPU / 8 GiB, env var `EC2_INSTANCE_ID`, buildspec path as above
+- CodeBuild role: ECR push on both repos, `ssm:SendCommand` on the instance and `AWS-RunShellScript`, `ssm:GetCommandInvocation`
+- CodePipeline: source action must be named `Source`; automatic trigger on push is **off**; no test or deploy stage
+- GitHub repo secrets: `AWS_REGION`, `AWS_ROLE_TO_ASSUME`; that role's trust policy must allow `repo:parasjindal-tf/redash:*` and it needs permission to start the two pipelines
+
+**First go-live (one time):**
+1. Push to `master`, run the workflow with `both`. Images are pushed; the deploy step prints "Skipping deploy" because the server still has the old compose file. This is expected.
+2. On the server, switch the compose file:
+   ```bash
+   cd /opt/redash
+   sudo cp docker-compose.yml docker-compose.yml.backup
+   # copy docker-compose.production.yml to /opt/redash/docker-compose.yml
+   aws ecr get-login-password --region ap-south-1 | sudo docker login --username AWS --password-stdin 864981728915.dkr.ecr.ap-south-1.amazonaws.com
+   sudo docker-compose pull
+   sudo docker-compose up -d --remove-orphans
+   sudo docker-compose ps
+   ```
+3. Check http://43.205.7.218:5000. From now on every deploy is the GitHub button.
+
+**Notes:**
+- The server runs old `docker-compose` 1.22 — use `docker-compose`, not `docker compose`
+- Restarting the backend can interrupt queries running at that moment — avoid peak hours
+- Rollback: re-run the workflow on an older commit, or restore `docker-compose.yml.backup` and run `docker-compose up -d --remove-orphans`
+- Failed builds are visible in CodeBuild logs; the SSM output from the server is printed in the build log
 
 ---
 
@@ -290,7 +335,8 @@ docker compose up -d
 | Cryptography fix | Both | Low — stable version | Done |
 | Dev database on EC2 | Server setup | Zero — separate DB | 2 minutes |
 | `bin/start-local` script | Local dev | Zero — convenience script | 10 minutes |
-| Split Docker images | Production | Low — same runtime behavior, easy rollback | 1 hour to test |
+| Split Docker images | Production | Low — same runtime behavior, easy rollback | Tested locally |
+| CI/CD pipeline (GitHub → CodePipeline → EC2) | Production | Low — manual trigger, same flow as thread-factory-service | AWS setup once |
 | `.gitignore` / `.dockerignore` | Housekeeping | Zero | Done |
 
 ### Daily workflow after all changes
@@ -303,15 +349,10 @@ pnpm start:mock
 ssh -NfL 5432:localhost:5432 -L 6379:localhost:6379 ubuntu@tf-3p-india-server
 bin/start-local server
 
-# Deploy frontend change — fast, backend stays running
-docker build -f Dockerfile.frontend ...
-docker push ...
-# On server: docker compose pull nginx && docker compose up -d nginx
-
-# Deploy backend change — frontend stays running
-docker build -f Dockerfile.backend ...
-docker push ...
-# On server: docker compose pull && docker compose up -d
+# Deploy: GitHub → Actions → "Trigger CodePipeline" → Run workflow
+#   component: frontend  → only nginx restarts
+#   component: backend   → migrations run, server/scheduler/workers restart
+#   component: both      → both pipelines run
 ```
 
 ### Resource comparison
@@ -321,4 +362,4 @@ docker push ...
 | Current (full Docker) | ~3-4 GB | Yes |
 | `pnpm start:mock` only | ~200 MB | No |
 | Mock + local backend | ~400 MB | No |
-| Building images for deploy | Temporary | Yes (or use CI) |
+| Building images for deploy | None — CodeBuild builds them | No |

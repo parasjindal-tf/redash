@@ -306,17 +306,29 @@ function setupMockApi(app) {
     res.json({ tags });
   });
 
+  // Like the real API, widgets carry the visualization's current state (options, pre-processor)
+  // rather than the copy taken when the widget was added.
+  const withCurrentVisualizations = d => ({
+    ...d,
+    widgets: (d.widgets || []).map(w => {
+      const viz = w.visualization && state.visualizations.find(v => v.id === w.visualization.id);
+      if (!viz) return w;
+      const query = state.queries.find(q => q.id === viz.query_id) || w.visualization.query;
+      return { ...w, visualization: { ...w.visualization, ...viz, query } };
+    }),
+  });
+
   app.get("/api/dashboards/:id", (req, res) => {
     const id = parseInt(req.params.id, 10);
     const d = state.dashboards.find(dash => dash.id === id);
     if (!d) return res.status(404).json({ message: "Dashboard not found" });
-    res.json(d);
+    res.json(withCurrentVisualizations(d));
   });
 
   app.get("/dashboard/:slug", (req, res) => {
     const d = state.dashboards.find(dash => dash.slug === req.params.slug);
     if (!d) return res.status(404).json({ message: "Dashboard not found" });
-    res.json(d);
+    res.json(withCurrentVisualizations(d));
   });
 
   // Create dashboard

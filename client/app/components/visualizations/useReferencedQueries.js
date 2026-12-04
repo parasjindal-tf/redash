@@ -2,19 +2,12 @@ import { useState, useEffect, useRef } from "react";
 import { isEqual, get, find } from "lodash";
 import { axios } from "@/services/axios";
 
-function runPreprocessor(data, preProcessorCode) {
+export function runPreprocessor(data, preProcessorCode, queries = {}) {
   if (!preProcessorCode) return data;
   try {
     // eslint-disable-next-line no-new-func
-    const fn = new Function(
-      "data",
-      "queries",
-      preProcessorCode + "\nreturn preprocess(data, queries);"
-    );
-    const result = fn(
-      { columns: data.columns, rows: [...data.rows] },
-      {}
-    );
+    const fn = new Function("data", "queries", preProcessorCode + "\nreturn preprocess(data, queries);");
+    const result = fn({ columns: data.columns, rows: [...data.rows] }, queries);
     if (result && result.columns && result.rows) return result;
   } catch (e) {
     // return original data on error
@@ -59,6 +52,35 @@ function fetchVisualizationData(ref) {
     });
 }
 
+export function fetchReferencedQueries(referencedQueries) {
+  if (!referencedQueries || referencedQueries.length === 0) {
+    return Promise.resolve({ results: {}, errors: {} });
+  }
+
+  const promises = referencedQueries.map((ref) =>
+    fetchVisualizationData(ref).then((result) => ({
+      alias: ref.alias,
+      ...result,
+    }))
+  );
+
+  return Promise.all(promises).then((fetchedResults) => {
+    const results = {};
+    const errors = {};
+
+    fetchedResults.forEach(({ alias, data, error }) => {
+      if (data) {
+        results[alias] = data;
+      }
+      if (error) {
+        errors[alias] = error;
+      }
+    });
+
+    return { results, errors };
+  });
+}
+
 export default function useReferencedQueries(referencedQueries) {
   const [results, setResults] = useState({});
   const [errors, setErrors] = useState({});
@@ -81,26 +103,7 @@ export default function useReferencedQueries(referencedQueries) {
 
     setLoading(true);
 
-    const promises = referencedQueries.map((ref) =>
-      fetchVisualizationData(ref).then((result) => ({
-        alias: ref.alias,
-        ...result,
-      }))
-    );
-
-    Promise.all(promises).then((fetchedResults) => {
-      const newResults = {};
-      const newErrors = {};
-
-      fetchedResults.forEach(({ alias, data, error }) => {
-        if (data) {
-          newResults[alias] = data;
-        }
-        if (error) {
-          newErrors[alias] = error;
-        }
-      });
-
+    fetchReferencedQueries(referencedQueries).then(({ results: newResults, errors: newErrors }) => {
       setResults(newResults);
       setErrors(newErrors);
       setLoading(false);

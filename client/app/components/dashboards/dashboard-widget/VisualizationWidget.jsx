@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import PropTypes from "prop-types";
-import { compact, isEmpty, invoke, map } from "lodash";
+import { compact, get, isEmpty, invoke, map } from "lodash";
 import { markdown } from "markdown";
 import cx from "classnames";
 import Menu from "antd/lib/menu";
@@ -19,8 +19,28 @@ import PlainButton from "@/components/PlainButton";
 import ExpandedWidgetDialog from "@/components/dashboards/ExpandedWidgetDialog";
 import EditParameterMappingsDialog from "@/components/dashboards/EditParameterMappingsDialog";
 import VisualizationRenderer from "@/components/visualizations/VisualizationRenderer";
+import { fetchReferencedQueries, runPreprocessor } from "@/components/visualizations/useReferencedQueries";
+import { downloadFilteredCsv, downloadFilteredTsv, downloadFilteredExcel } from "@/lib/downloadData";
 
 import Widget from "./Widget";
+
+// Same data as the query page download (QueryControlDropdown): full result run through the viz pre-processor.
+function downloadPreprocessedData(widget, fileType) {
+  const { preProcessorCode, referencedQueries } = widget.visualization.options;
+  const queryResult = widget.getQueryResult();
+  const fileName = widget.visualization.name || widget.getQuery().name || "data";
+
+  return fetchReferencedQueries(referencedQueries).then(({ results }) => {
+    const data = runPreprocessor(
+      { columns: queryResult.getColumns(), rows: queryResult.getData() },
+      preProcessorCode,
+      results
+    );
+    if (fileType === "csv") downloadFilteredCsv(data.columns, data.rows, fileName);
+    else if (fileType === "tsv") downloadFilteredTsv(data.columns, data.rows, fileName);
+    else if (fileType === "xlsx") downloadFilteredExcel(data.columns, data.rows, fileName);
+  });
+}
 
 function visualizationWidgetMenuOptions({ widget, canEditDashboard, onParametersEdit }) {
   const canViewQuery = currentUser.hasPermission("view_query");
@@ -28,35 +48,28 @@ function visualizationWidgetMenuOptions({ widget, canEditDashboard, onParameters
   const widgetQueryResult = widget.getQueryResult();
   const isQueryResultEmpty = !widgetQueryResult || !widgetQueryResult.isEmpty || widgetQueryResult.isEmpty();
 
+  const hasPreprocessor = !!get(widget, "visualization.options.preProcessorCode");
+
   const downloadLink = (fileType) => widgetQueryResult.getLink(widget.getQuery().id, fileType);
   const downloadName = (fileType) => widgetQueryResult.getName(widget.getQuery().name, fileType);
+  const downloadItem = (fileType, label) =>
+    hasPreprocessor ? (
+      <PlainButton onClick={() => downloadPreprocessedData(widget, fileType)}>{label}</PlainButton>
+    ) : (
+      <Link href={downloadLink(fileType)} download={downloadName(fileType)} target="_self">
+        {label}
+      </Link>
+    );
+
   return compact([
     <Menu.Item key="download_csv" disabled={isQueryResultEmpty}>
-      {!isQueryResultEmpty ? (
-        <Link href={downloadLink("csv")} download={downloadName("csv")} target="_self">
-          Download as CSV File
-        </Link>
-      ) : (
-        "Download as CSV File"
-      )}
+      {!isQueryResultEmpty ? downloadItem("csv", "Download as CSV File") : "Download as CSV File"}
     </Menu.Item>,
     <Menu.Item key="download_tsv" disabled={isQueryResultEmpty}>
-      {!isQueryResultEmpty ? (
-        <Link href={downloadLink("tsv")} download={downloadName("tsv")} target="_self">
-          Download as TSV File
-        </Link>
-      ) : (
-        "Download as TSV File"
-      )}
+      {!isQueryResultEmpty ? downloadItem("tsv", "Download as TSV File") : "Download as TSV File"}
     </Menu.Item>,
     <Menu.Item key="download_excel" disabled={isQueryResultEmpty}>
-      {!isQueryResultEmpty ? (
-        <Link href={downloadLink("xlsx")} download={downloadName("xlsx")} target="_self">
-          Download as Excel File
-        </Link>
-      ) : (
-        "Download as Excel File"
-      )}
+      {!isQueryResultEmpty ? downloadItem("xlsx", "Download as Excel File") : "Download as Excel File"}
     </Menu.Item>,
     (canViewQuery || canEditParameters) && <Menu.Divider key="divider" />,
     canViewQuery && (

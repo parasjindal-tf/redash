@@ -1,6 +1,15 @@
 #!/usr/bin/env bash
 set -e
 
+# Repo .env (same file Docker Compose and bin/run use). Strip CRLF in case it was saved on Windows.
+if [ -f .env ]; then
+  TEMP_ENV_FILE=`mktemp /tmp/redash_env.XXXXXX`
+  sed -e 's/\r$//' -e 's/^REDASH/export REDASH/' .env > $TEMP_ENV_FILE
+  # shellcheck disable=SC1090
+  source $TEMP_ENV_FILE
+  rm $TEMP_ENV_FILE
+fi
+
 # Personal settings (DB password, live secrets, tunnel targets) — outside the repo, never committed.
 DEV_ENV_FILE="${REDASH_DEV_ENV_FILE:-$HOME/redash-dev.env}"
 # shellcheck disable=SC1090
@@ -66,7 +75,9 @@ case "$CMD" in
     open_tunnel
     stop_all_on_exit
     "$0" server 2>&1 | prefix "[server] " &
-    "$0" worker 2>&1 | prefix "[worker] " &
+    # Same queue split as prod (docker-compose.production.yml) so queries don't wait behind event/email jobs.
+    "$0" worker periodic emails default 2>&1 | prefix "[worker] " &
+    "$0" worker queries scheduled_queries schemas 2>&1 | prefix "[qworker] " &
     REDASH_BACKEND="http://localhost:5000" pnpm start 2>&1 | prefix "[web]    " &
     wait
     ;;
@@ -74,7 +85,9 @@ case "$CMD" in
     open_tunnel
     stop_all_on_exit
     "$0" server 2>&1 | prefix "[server] " &
-    "$0" worker 2>&1 | prefix "[worker] " &
+    # Same queue split as prod (docker-compose.production.yml) so queries don't wait behind event/email jobs.
+    "$0" worker periodic emails default 2>&1 | prefix "[worker] " &
+    "$0" worker queries scheduled_queries schemas 2>&1 | prefix "[qworker] " &
     wait
     ;;
   tunnel)
@@ -93,8 +106,9 @@ case "$CMD" in
     ;;
   worker)
     check_tunnel
-    echo "Starting RQ worker..."
-    exec .venv/bin/python manage.py rq worker
+    shift
+    echo "Starting RQ worker (queues: ${*:-all})..."
+    exec .venv/bin/python manage.py rq worker "$@"
     ;;
   scheduler)
     check_tunnel
@@ -105,12 +119,12 @@ case "$CMD" in
     echo "Usage: bin/start-local <command>"
     echo ""
     echo "Commands:"
-    echo "  all          Tunnel + server + worker + frontend (Ctrl+C stops all)"
-    echo "  backend      Tunnel + server + worker (Ctrl+C stops both)"
+    echo "  all          Tunnel + server + workers + frontend (Ctrl+C stops all)"
+    echo "  backend      Tunnel + server + workers (Ctrl+C stops all)"
     echo "  tunnel       Open the SSH tunnel only"
     echo "  tunnel-stop  Close the SSH tunnel"
     echo "  server       Start the Flask API server"
-    echo "  worker       Start an RQ worker"
+    echo "  worker [q..] Start an RQ worker (all queues if none given)"
     echo "  scheduler    Start the RQ scheduler (don't use with redash_dev)"
     echo ""
     echo "Settings file: $DEV_ENV_FILE"

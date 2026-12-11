@@ -42,6 +42,7 @@ const DashboardWidget = React.memo(
     onRemoveWidget,
     onParameterMappingsChange,
     isEditing,
+    isExporting,
     canEdit,
     isPublic,
     isLoading,
@@ -59,6 +60,7 @@ const DashboardWidget = React.memo(
           dashboard={dashboard}
           filters={filters}
           isEditing={isEditing}
+          isExporting={isExporting}
           canEdit={canEdit}
           isPublic={isPublic}
           isLoading={isLoading}
@@ -80,12 +82,14 @@ const DashboardWidget = React.memo(
     prevProps.isPublic === nextProps.isPublic &&
     prevProps.isLoading === nextProps.isLoading &&
     prevProps.filters === nextProps.filters &&
-    prevProps.isEditing === nextProps.isEditing
+    prevProps.isEditing === nextProps.isEditing &&
+    prevProps.isExporting === nextProps.isExporting
 );
 
 class DashboardGrid extends React.Component {
   static propTypes = {
     isEditing: PropTypes.bool.isRequired,
+    isExporting: PropTypes.bool, // PDF export: table widgets render all rows
     isPublic: PropTypes.bool,
     dashboard: PropTypes.object.isRequired, // eslint-disable-line react/forbid-prop-types
     widgets: PropTypes.arrayOf(WidgetType).isRequired,
@@ -99,6 +103,7 @@ class DashboardGrid extends React.Component {
   };
 
   static defaultProps = {
+    isExporting: false,
     isPublic: false,
     filters: [],
     onLoadWidget: () => {},
@@ -232,6 +237,7 @@ class DashboardGrid extends React.Component {
       dashboard,
       isPublic,
       isEditing,
+      isExporting,
       widgets,
     } = this.props;
     const className = cx("dashboard-wrapper", isEditing ? "editing-mode" : "preview-mode");
@@ -270,6 +276,7 @@ class DashboardGrid extends React.Component {
                 isPublic={isPublic}
                 isLoading={widget.loading}
                 isEditing={isEditing}
+                isExporting={isExporting}
                 canEdit={dashboard.canEdit()}
                 onLoadWidget={onLoadWidget}
                 onRefreshWidget={onRefreshWidget}

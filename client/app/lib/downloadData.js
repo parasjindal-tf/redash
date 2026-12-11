@@ -1,4 +1,20 @@
-import { map } from "lodash";
+import { compact, filter, get, isEqual, keyBy, map, sortBy } from "lodash";
+import { registeredVisualizations } from "@redash/viz/lib";
+
+// Table visualizations download only their visible columns, in the order set in the table editor
+// (same column options the table renders with). Other visualization types keep all columns.
+export function getDownloadColumns(visualization, columns) {
+  if (get(visualization, "type") !== "TABLE") return columns;
+  const columnsByName = keyBy(columns, "name");
+  const { columns: tableColumns } = registeredVisualizations.TABLE.getOptions(visualization.options, { columns });
+  return compact(map(sortBy(filter(tableColumns, "visible"), "order"), (col) => columnsByName[col.name]));
+}
+
+// Column names for the results download endpoint; empty when the full result should be downloaded
+export function getDownloadColumnNames(visualization, columns) {
+  const names = map(getDownloadColumns(visualization, columns), "name");
+  return isEqual(names, map(columns, "name")) ? [] : names;
+}
 
 function escapeCsvValue(value, delimiter) {
   if (value === null || value === undefined) {
@@ -19,7 +35,7 @@ function dataToDelimited(columns, rows, delimiter) {
   return `${header}\n${body}`;
 }
 
-function triggerDownload(content, filename, mimeType) {
+export function triggerDownload(content, filename, mimeType) {
   const blob = new Blob([content], { type: mimeType });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");

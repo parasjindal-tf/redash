@@ -459,10 +459,14 @@ class QueryResult {
       });
   }
 
-  getLink(queryId, fileType, apiKey) {
+  getLink(queryId, fileType, apiKey, columns = []) {
     let link = `api/queries/${queryId}/results/${this.getId()}.${fileType}`;
     if (apiKey) {
       link = `${link}?api_key=${apiKey}`;
+    }
+    if (columns.length > 0) {
+      const columnsParams = columns.map((name) => `columns=${encodeURIComponent(name)}`).join("&");
+      link = `${link}${apiKey ? "&" : "?"}${columnsParams}`;
     }
     return link;
   }

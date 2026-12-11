@@ -375,11 +375,13 @@ class QueryResultResource(BaseResource):
 
                 self.record_event(event)
 
+            # Optional ?columns=a&columns=b: export only these columns, in this order (table viz column settings)
+            column_names = request.args.getlist("columns")
             response_builders = {
                 "json": self.make_json_response,
-                "xlsx": self.make_excel_response,
-                "csv": self.make_csv_response,
-                "tsv": self.make_tsv_response,
+                "xlsx": lambda result: self.make_excel_response(result, column_names),
+                "csv": lambda result: self.make_csv_response(result, column_names),
+                "tsv": lambda result: self.make_tsv_response(result, column_names),
             }
             response = response_builders[filetype](query_result)
 
@@ -406,19 +408,19 @@ class QueryResultResource(BaseResource):
         return make_response(data, 200, headers)
 
     @staticmethod
-    def make_csv_response(query_result):
+    def make_csv_response(query_result, column_names=None):
         headers = {"Content-Type": "text/csv; charset=UTF-8"}
-        return make_response(serialize_query_result_to_dsv(query_result, ","), 200, headers)
+        return make_response(serialize_query_result_to_dsv(query_result, ",", column_names), 200, headers)
 
     @staticmethod
-    def make_tsv_response(query_result):
+    def make_tsv_response(query_result, column_names=None):
         headers = {"Content-Type": "text/tab-separated-values; charset=UTF-8"}
-        return make_response(serialize_query_result_to_dsv(query_result, "\t"), 200, headers)
+        return make_response(serialize_query_result_to_dsv(query_result, "\t", column_names), 200, headers)
 
     @staticmethod
-    def make_excel_response(query_result):
+    def make_excel_response(query_result, column_names=None):
         headers = {"Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}
-        return make_response(serialize_query_result_to_xlsx(query_result), 200, headers)
+        return make_response(serialize_query_result_to_xlsx(query_result, column_names), 200, headers)
 
 
 class JobResource(BaseResource):

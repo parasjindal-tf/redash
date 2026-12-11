@@ -7,7 +7,13 @@ import PlainButton from "@/components/PlainButton";
 import { clientConfig } from "@/services/auth";
 import useQueryResultData from "@/lib/useQueryResultData";
 import useReferencedQueries from "@/components/visualizations/useReferencedQueries";
-import { downloadFilteredCsv, downloadFilteredTsv, downloadFilteredExcel } from "@/lib/downloadData";
+import {
+  downloadFilteredCsv,
+  downloadFilteredTsv,
+  downloadFilteredExcel,
+  getDownloadColumns,
+  getDownloadColumnNames,
+} from "@/lib/downloadData";
 
 import PlusCircleFilledIcon from "@ant-design/icons/PlusCircleFilled";
 import ShareAltOutlinedIcon from "@ant-design/icons/ShareAltOutlined";
@@ -49,16 +55,22 @@ export default function QueryControlDropdown(props) {
   const processedData = usePreprocessedData(props.queryResult, props.visualization);
   const hasPreprocessor = !!(props.visualization && props.visualization.options && props.visualization.options.preProcessorCode);
   const vizName = (props.visualization && props.visualization.name) || props.query.name || "data";
+  const queryResultData = useQueryResultData(props.queryResult);
+  const downloadColumnNames = useMemo(
+    () => getDownloadColumnNames(props.visualization, queryResultData.columns),
+    [props.visualization, queryResultData.columns]
+  );
 
   const handleDownload = useCallback(
     (fileType) => {
       const data = processedData;
       if (!data) return;
-      if (fileType === "csv") downloadFilteredCsv(data.columns, data.rows, vizName);
-      else if (fileType === "tsv") downloadFilteredTsv(data.columns, data.rows, vizName);
-      else if (fileType === "xlsx") downloadFilteredExcel(data.columns, data.rows, vizName);
+      const columns = getDownloadColumns(props.visualization, data.columns);
+      if (fileType === "csv") downloadFilteredCsv(columns, data.rows, vizName);
+      else if (fileType === "tsv") downloadFilteredTsv(columns, data.rows, vizName);
+      else if (fileType === "xlsx") downloadFilteredExcel(columns, data.rows, vizName);
     },
-    [processedData, vizName]
+    [processedData, props.visualization, vizName]
   );
 
   const downloadDisabled = props.queryExecuting || !props.queryResult.getData || !props.queryResult.getData();
@@ -95,6 +107,7 @@ export default function QueryControlDropdown(props) {
             queryResult={props.queryResult}
             embed={props.embed}
             apiKey={props.apiKey}
+            columns={downloadColumnNames}
           >
             <FileOutlinedIcon /> Download as CSV File
           </QueryResultsLink>
@@ -113,6 +126,7 @@ export default function QueryControlDropdown(props) {
             queryResult={props.queryResult}
             embed={props.embed}
             apiKey={props.apiKey}
+            columns={downloadColumnNames}
           >
             <FileOutlinedIcon /> Download as TSV File
           </QueryResultsLink>
@@ -131,6 +145,7 @@ export default function QueryControlDropdown(props) {
             queryResult={props.queryResult}
             embed={props.embed}
             apiKey={props.apiKey}
+            columns={downloadColumnNames}
           >
             <FileExcelOutlinedIcon /> Download as Excel File
           </QueryResultsLink>

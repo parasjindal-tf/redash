@@ -188,6 +188,8 @@ function DashboardControl({ dashboardConfiguration, headerExtra }) {
     isDashboardOwnerOrAdmin,
     fullscreen,
     toggleFullscreen,
+    isExportingPdf,
+    exportPdf,
     showShareDashboardDialog,
     updateDashboard,
   } = dashboardConfiguration;
@@ -225,6 +227,17 @@ function DashboardControl({ dashboardConfiguration, headerExtra }) {
               </Button>
             </Tooltip>
           )}
+          <Tooltip className="hidden-xs" title="Download as PDF (A4)">
+            <Button
+              className="icon-button m-l-5"
+              loading={isExportingPdf}
+              onClick={exportPdf}
+              data-test="ExportDashboardPdfButton"
+              aria-label="Download as PDF"
+            >
+              {!isExportingPdf && <i className="zmdi zmdi-collection-pdf" aria-hidden="true" />}
+            </Button>
+          </Tooltip>
           {headerExtra}
           {showShareButton && (
             <Tooltip title="Dashboard Sharing Options">

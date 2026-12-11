@@ -16,6 +16,7 @@ import useFullscreenHandler from "../../../lib/hooks/useFullscreenHandler";
 import useRefreshRateHandler from "./useRefreshRateHandler";
 import useEditModeHandler from "./useEditModeHandler";
 import useDuplicateDashboard from "./useDuplicateDashboard";
+import usePdfExport from "./usePdfExport";
 import { policy } from "@/services/policy";
 
 export { DashboardStatusEnum } from "./useEditModeHandler";
@@ -218,6 +219,7 @@ function useDashboard(dashboardData) {
 
   const [refreshRate, setRefreshRate, disableRefreshRate] = useRefreshRateHandler(refreshDashboard);
   const [fullscreen, toggleFullscreen] = useFullscreenHandler();
+  const [isExportingPdf, exportPdf] = usePdfExport(dashboard);
   const editModeHandler = useEditModeHandler(!gridDisabled && canEditDashboard, dashboard.widgets);
 
   useEffect(() => {
@@ -259,6 +261,8 @@ function useDashboard(dashboardData) {
     setGridDisabled,
     fullscreen,
     toggleFullscreen,
+    isExportingPdf,
+    exportPdf,
     showShareDashboardDialog,
     showAddTextboxDialog,
     showAddWidgetDialog,

@@ -72,6 +72,14 @@ def _get_column_lists(columns):
     return fieldnames, special_columns
 
 
+def _select_columns(columns, column_names):
+    """Keep only the requested columns, in the requested order. No names means all columns."""
+    if not column_names:
+        return columns
+    columns_by_name = {col["name"]: col for col in columns}
+    return [columns_by_name[name] for name in column_names if name in columns_by_name]
+
+
 def serialize_query_result(query_result, is_api_user):
     if is_api_user:
         publicly_needed_keys = ["data", "retrieved_at"]
@@ -80,12 +88,12 @@ def serialize_query_result(query_result, is_api_user):
         return query_result.to_dict()
 
 
-def serialize_query_result_to_dsv(query_result, delimiter):
+def serialize_query_result_to_dsv(query_result, delimiter, column_names=None):
     s = io.StringIO()
 
     query_data = query_result.data
 
-    fieldnames, special_columns = _get_column_lists(query_data["columns"] or [])
+    fieldnames, special_columns = _get_column_lists(_select_columns(query_data["columns"] or [], column_names))
 
     writer = csv.DictWriter(s, extrasaction="ignore", fieldnames=fieldnames, delimiter=delimiter)
     writer.writeheader()
@@ -100,7 +108,7 @@ def serialize_query_result_to_dsv(query_result, delimiter):
     return s.getvalue()
 
 
-def serialize_query_result_to_xlsx(query_result):
+def serialize_query_result_to_xlsx(query_result, column_names=None):
     output = io.BytesIO()
 
     query_data = query_result.data
@@ -108,7 +116,7 @@ def serialize_query_result_to_xlsx(query_result):
     sheet = book.add_worksheet("result")
 
     column_names = []
-    for c, col in enumerate(query_data["columns"]):
+    for c, col in enumerate(_select_columns(query_data["columns"], column_names)):
         sheet.write(0, c, col["name"])
         column_names.append(col["name"])
 

@@ -15,6 +15,10 @@ export default function QueryResultsLink(props) {
     } else {
       href = `api/query_results/${resultId}.${fileType}`;
     }
+    if (props.columns.length > 0) {
+      const columnsParams = props.columns.map((name) => `columns=${encodeURIComponent(name)}`).join("&");
+      href = `${href}${href.includes("?") ? "&" : "?"}${columnsParams}`;
+    }
   }
 
   return (
@@ -31,6 +35,7 @@ QueryResultsLink.propTypes = {
   disabled: PropTypes.bool.isRequired,
   embed: PropTypes.bool,
   apiKey: PropTypes.string,
+  columns: PropTypes.arrayOf(PropTypes.string), // only these columns, in this order; empty = all
   children: PropTypes.oneOfType([PropTypes.arrayOf(PropTypes.node), PropTypes.node]).isRequired,
 };
 
@@ -39,4 +44,5 @@ QueryResultsLink.defaultProps = {
   fileType: "csv",
   embed: false,
   apiKey: "",
+  columns: [],
 };

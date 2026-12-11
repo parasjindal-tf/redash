@@ -162,7 +162,7 @@ const config = {
           fullySpecified: false
         },
         exclude: [
-          /node_modules\/@plotly\/mapbox-gl/,
+          /node_modules[\\/]@plotly[\\/]mapbox-gl/,
         ],
       },
       {

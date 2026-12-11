@@ -54,3 +54,32 @@
     align-self: center;
   }
 }
+
+// Dashboard PDF export (hooks/usePdfExport.js): a fixed width below the grid's mobile breakpoint (800px) switches
+// it to single column, so widgets stack full width like on A4 portrait. Controls are hidden on screen so charts
+// resize into the freed space before they are captured.
+body.dashboard-pdf-export {
+  .dashboard-page .container {
+    width: 760px;
+    max-width: 760px;
+  }
+
+  .hidden-print {
+    display: none !important;
+  }
+
+  // Tables at their natural height and width (as in auto-height widgets) instead of scrolling inside the
+  // widget, so every row and column can be captured
+  .dashboard-widget-wrapper .table-visualization-container {
+    position: static;
+    height: auto;
+
+    div {
+      height: auto;
+    }
+
+    .ant-table {
+      overflow: visible;
+    }
+  }
+}

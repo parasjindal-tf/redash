@@ -20,7 +20,13 @@ import ExpandedWidgetDialog from "@/components/dashboards/ExpandedWidgetDialog";
 import EditParameterMappingsDialog from "@/components/dashboards/EditParameterMappingsDialog";
 import VisualizationRenderer from "@/components/visualizations/VisualizationRenderer";
 import { fetchReferencedQueries, runPreprocessor } from "@/components/visualizations/useReferencedQueries";
-import { downloadFilteredCsv, downloadFilteredTsv, downloadFilteredExcel } from "@/lib/downloadData";
+import {
+  downloadFilteredCsv,
+  downloadFilteredTsv,
+  downloadFilteredExcel,
+  getDownloadColumns,
+  getDownloadColumnNames,
+} from "@/lib/downloadData";
 
 import Widget from "./Widget";
 
@@ -36,9 +42,10 @@ function downloadPreprocessedData(widget, fileType) {
       preProcessorCode,
       results
     );
-    if (fileType === "csv") downloadFilteredCsv(data.columns, data.rows, fileName);
-    else if (fileType === "tsv") downloadFilteredTsv(data.columns, data.rows, fileName);
-    else if (fileType === "xlsx") downloadFilteredExcel(data.columns, data.rows, fileName);
+    const columns = getDownloadColumns(widget.visualization, data.columns);
+    if (fileType === "csv") downloadFilteredCsv(columns, data.rows, fileName);
+    else if (fileType === "tsv") downloadFilteredTsv(columns, data.rows, fileName);
+    else if (fileType === "xlsx") downloadFilteredExcel(columns, data.rows, fileName);
   });
 }
 
@@ -50,7 +57,11 @@ function visualizationWidgetMenuOptions({ widget, canEditDashboard, onParameters
 
   const hasPreprocessor = !!get(widget, "visualization.options.preProcessorCode");
 
-  const downloadLink = (fileType) => widgetQueryResult.getLink(widget.getQuery().id, fileType);
+  const downloadColumnNames = isQueryResultEmpty
+    ? []
+    : getDownloadColumnNames(widget.visualization, widgetQueryResult.getColumns());
+  const downloadLink = (fileType) =>
+    widgetQueryResult.getLink(widget.getQuery().id, fileType, undefined, downloadColumnNames);
   const downloadName = (fileType) => widgetQueryResult.getName(widget.getQuery().name, fileType);
   const downloadItem = (fileType, label) =>
     hasPreprocessor ? (
@@ -232,6 +243,7 @@ class VisualizationWidget extends React.Component {
     isLoading: PropTypes.bool,
     canEdit: PropTypes.bool,
     isEditing: PropTypes.bool,
+    isExporting: PropTypes.bool,
     onLoad: PropTypes.func,
     onRefresh: PropTypes.func,
     onDelete: PropTypes.func,
@@ -244,6 +256,7 @@ class VisualizationWidget extends React.Component {
     isLoading: false,
     canEdit: false,
     isEditing: false,
+    isExporting: false,
     onLoad: () => {},
     onRefresh: () => {},
     onDelete: () => {},
@@ -289,7 +302,7 @@ class VisualizationWidget extends React.Component {
   };
 
   renderVisualization() {
-    const { widget, filters } = this.props;
+    const { widget, filters, isExporting } = this.props;
     const widgetQueryResult = widget.getQueryResult();
     const widgetStatus = widgetQueryResult && widgetQueryResult.getStatus();
     switch (widgetStatus) {
@@ -312,6 +325,7 @@ class VisualizationWidget extends React.Component {
               filters={filters}
               onFiltersChange={this.onLocalFiltersChange}
               context="widget"
+              showAllRows={isExporting}
             />
           </div>
         );

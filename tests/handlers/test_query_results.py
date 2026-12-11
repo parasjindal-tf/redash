@@ -692,6 +692,49 @@ class TestQueryResultExcelResponse(BaseTestCase):
         self.assertEqual(rv.status_code, 200)
 
 
+class TestQueryResultColumnsSelection(BaseTestCase):
+    data = {
+        "rows": [{"a": 1, "b": 2, "c": 3}],
+        "columns": [
+            {"name": "a", "type": "integer"},
+            {"name": "b", "type": "integer"},
+            {"name": "c", "type": "integer"},
+        ],
+    }
+
+    def get_csv(self, query_string=""):
+        query = self.factory.create_query()
+        query_result = self.factory.create_query_result(data=self.data)
+        return self.make_request(
+            "get",
+            "/api/queries/{}/results/{}.csv{}".format(query.id, query_result.id, query_string),
+            is_json=False,
+        )
+
+    def test_csv_includes_only_requested_columns_in_requested_order(self):
+        rv = self.get_csv("?columns=c&columns=a")
+        self.assertEqual(rv.status_code, 200)
+        self.assertEqual(rv.data.decode("utf-8").splitlines(), ["c,a", "3,1"])
+
+    def test_csv_includes_all_columns_without_columns_param(self):
+        rv = self.get_csv()
+        self.assertEqual(rv.data.decode("utf-8").splitlines(), ["a,b,c", "1,2,3"])
+
+    def test_csv_ignores_unknown_columns(self):
+        rv = self.get_csv("?columns=b&columns=missing")
+        self.assertEqual(rv.data.decode("utf-8").splitlines(), ["b", "2"])
+
+    def test_renders_excel_file_with_selected_columns(self):
+        query = self.factory.create_query()
+        query_result = self.factory.create_query_result(data=self.data)
+        rv = self.make_request(
+            "get",
+            "/api/queries/{}/results/{}.xlsx?columns=c&columns=a".format(query.id, query_result.id),
+            is_json=False,
+        )
+        self.assertEqual(rv.status_code, 200)
+
+
 class TestJobResource(BaseTestCase):
     def test_cancels_queued_queries(self):
         QUEUED = 1

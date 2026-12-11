@@ -2,7 +2,7 @@ import { isEqual, map, find, fromPairs, isEmpty } from "lodash";
 import React, { useState, useMemo, useEffect, useRef } from "react";
 import PropTypes from "prop-types";
 import PlainButton from "@/components/PlainButton";
-import { downloadFilteredCsv } from "@/lib/downloadData";
+import { downloadFilteredCsv, getDownloadColumns } from "@/lib/downloadData";
 import useQueryResultData from "@/lib/useQueryResultData";
 import useImmutableCallback from "@/lib/hooks/useImmutableCallback";
 import Filters, { FiltersType, filterData } from "@/components/Filters";
@@ -108,6 +108,9 @@ export default function VisualizationRenderer(props) {
   // define pagination size based on context for Table visualization
   if (visualization.type === "TABLE") {
     options.paginationSize = props.context === "widget" ? "small" : "default";
+    if (props.showAllRows) {
+      options.itemsPerPage = Math.max(processedData.rows.length, 1); // single page (pagination hides itself)
+    }
   }
 
   const effectiveType = showDataTable && !isTableViz ? "TABLE" : visualization.type;
@@ -132,7 +135,13 @@ export default function VisualizationRenderer(props) {
   const downloadButton = hasActiveFilters ? (
     <PlainButton
       className="btn btn-sm btn-default btn-transparent m-b-5 m-l-5"
-      onClick={() => downloadFilteredCsv(processedData.columns, processedData.rows, visualization.name || "filtered_data")}
+      onClick={() =>
+        downloadFilteredCsv(
+          getDownloadColumns(visualization, processedData.columns),
+          processedData.rows,
+          visualization.name || "filtered_data"
+        )
+      }
       style={{ fontSize: "12px" }}
     >
       <i className="zmdi zmdi-download" aria-hidden="true" /> Download Filtered CSV
@@ -157,7 +166,7 @@ export default function VisualizationRenderer(props) {
             </div>
           )}
           {showFilters && <Filters filters={filters} onChange={handleFiltersChange} />}
-          <div style={{ display: "flex", gap: "4px", flexWrap: "wrap" }}>
+          <div className="hidden-print" style={{ display: "flex", gap: "4px", flexWrap: "wrap" }}>
             {toggleButton}
             {downloadButton}
           </div>
@@ -174,10 +183,12 @@ VisualizationRenderer.propTypes = {
   filters: FiltersType,
   onFiltersChange: PropTypes.func,
   context: PropTypes.oneOf(["query", "widget"]).isRequired,
+  showAllRows: PropTypes.bool, // Table: no pagination (dashboard PDF export)
 };
 
 VisualizationRenderer.defaultProps = {
   showFilters: true,
   filters: [],
   onFiltersChange: () => {},
+  showAllRows: false,
 };

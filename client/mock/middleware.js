@@ -217,6 +217,27 @@ function setupMockApi(app) {
     res.json({ query_result: makeQueryResult(resultId) });
   });
 
+  // File downloads (registered before /api/query_results/:id, which would otherwise swallow "1.csv")
+  app.get(["/api/queries/:qid/results/:id.:ext(csv|tsv|xlsx)", "/api/query_results/:id.:ext(csv|tsv|xlsx)"], (req, res) => {
+    const { data } = makeQueryResult(parseInt(req.params.id, 10));
+    // Same as the backend: ?columns=a&columns=b keeps only those columns, in that order
+    const requested = [].concat(req.query.columns || []);
+    const columns = requested.length > 0
+      ? requested.map(name => data.columns.find(col => col.name === name)).filter(Boolean)
+      : data.columns;
+    // No xlsx writer in the mock: Excel downloads get CSV content
+    const delimiter = req.params.ext === "tsv" ? "\t" : ",";
+    const escape = value => {
+      if (value === null || value === undefined) return "";
+      const str = String(value);
+      return str.includes(delimiter) || str.includes('"') || str.includes("\n") ? `"${str.replace(/"/g, '""')}"` : str;
+    };
+    const lines = [columns.map(col => escape(col.name)).join(delimiter)];
+    data.rows.forEach(row => lines.push(columns.map(col => escape(row[col.name])).join(delimiter)));
+    res.set("Content-Type", req.params.ext === "tsv" ? "text/tab-separated-values; charset=UTF-8" : "text/csv; charset=UTF-8");
+    res.send(lines.join("\n"));
+  });
+
   app.get("/api/query_results/:id", (req, res) => {
     res.json({ query_result: makeQueryResult(parseInt(req.params.id, 10)) });
   });

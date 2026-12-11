@@ -83,3 +83,33 @@ body.dashboard-pdf-export {
     }
   }
 }
+
+// Shown while the PDF is generated: blurs and blocks the page (above everything except notifications)
+.dashboard-pdf-export-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 2000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: fade(#fff, 55%);
+  backdrop-filter: blur(4px);
+  cursor: wait;
+
+  .dashboard-pdf-export-overlay-message {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 30px 40px;
+    background: #fff;
+    border-radius: @redash-radius;
+    box-shadow: fade(@redash-gray, 50%) 0px 7px 29px -3px;
+
+    h4 {
+      margin: 15px 0 5px;
+    }
+  }
+}

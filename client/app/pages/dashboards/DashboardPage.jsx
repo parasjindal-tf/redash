@@ -5,6 +5,7 @@ import cx from "classnames";
 
 import Button from "antd/lib/button";
 import Checkbox from "antd/lib/checkbox";
+import Spin from "antd/lib/spin";
 import routeWithUserSession from "@/components/ApplicationArea/routeWithUserSession";
 import DynamicComponent from "@/components/DynamicComponent";
 import DashboardGrid from "@/components/dashboards/DashboardGrid";
@@ -70,6 +71,19 @@ AddWidgetContainer.propTypes = {
   dashboardConfiguration: PropTypes.object.isRequired, // eslint-disable-line react/forbid-prop-types
   className: PropTypes.string,
 };
+
+// Covers the dashboard while the PDF is generated (the grid re-lays out underneath; see hooks/usePdfExport.js)
+function PdfExportOverlay() {
+  return (
+    <div className="dashboard-pdf-export-overlay" data-test="DashboardPdfExportOverlay">
+      <div className="dashboard-pdf-export-overlay-message">
+        <Spin size="large" />
+        <h4>Generating PDF…</h4>
+        <span className="text-muted">This may take a few seconds for large dashboards.</span>
+      </div>
+    </div>
+  );
+}
 
 function DashboardComponent(props) {
   const dashboardConfiguration = useDashboard(props.dashboard);
@@ -164,6 +178,7 @@ function DashboardComponent(props) {
       {editingLayout && (
         <AddWidgetContainer dashboardConfiguration={dashboardConfiguration} style={bottomPanelStyles} />
       )}
+      {isExportingPdf && <PdfExportOverlay />}
     </div>
   );
 }

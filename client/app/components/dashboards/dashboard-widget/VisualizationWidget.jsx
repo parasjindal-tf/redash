@@ -243,7 +243,6 @@ class VisualizationWidget extends React.Component {
     isLoading: PropTypes.bool,
     canEdit: PropTypes.bool,
     isEditing: PropTypes.bool,
-    isExporting: PropTypes.bool,
     onLoad: PropTypes.func,
     onRefresh: PropTypes.func,
     onDelete: PropTypes.func,
@@ -256,7 +255,6 @@ class VisualizationWidget extends React.Component {
     isLoading: false,
     canEdit: false,
     isEditing: false,
-    isExporting: false,
     onLoad: () => {},
     onRefresh: () => {},
     onDelete: () => {},
@@ -302,7 +300,7 @@ class VisualizationWidget extends React.Component {
   };
 
   renderVisualization() {
-    const { widget, filters, isExporting } = this.props;
+    const { widget, filters } = this.props;
     const widgetQueryResult = widget.getQueryResult();
     const widgetStatus = widgetQueryResult && widgetQueryResult.getStatus();
     switch (widgetStatus) {
@@ -325,7 +323,6 @@ class VisualizationWidget extends React.Component {
               filters={filters}
               onFiltersChange={this.onLocalFiltersChange}
               context="widget"
-              showAllRows={isExporting}
             />
           </div>
         );

@@ -35,7 +35,7 @@ function dataToDelimited(columns, rows, delimiter) {
   return `${header}\n${body}`;
 }
 
-export function triggerDownload(content, filename, mimeType) {
+function triggerDownload(content, filename, mimeType) {
   const blob = new Blob([content], { type: mimeType });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");

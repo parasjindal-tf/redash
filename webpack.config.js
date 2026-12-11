@@ -99,6 +99,8 @@ const config = {
     new WebpackBuildNotifierPlugin({ title: "Redash" }),
     // bundle only default `moment` locale (`en`)
     new webpack.ContextReplacementPlugin(/moment[\/\\]locale$/, /en/),
+    // jspdf lazy-loads these only for doc.html() and SVG support, which we don't use (removed in pnpm.overrides)
+    new webpack.IgnorePlugin({ resourceRegExp: /^(canvg|html2canvas|dompurify)$/, contextRegExp: /jspdf/ }),
     new HtmlWebpackPlugin({
       template: "./client/app/index.html",
       filename: "index.html",

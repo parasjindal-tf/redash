@@ -219,7 +219,7 @@ function useDashboard(dashboardData) {
 
   const [refreshRate, setRefreshRate, disableRefreshRate] = useRefreshRateHandler(refreshDashboard);
   const [fullscreen, toggleFullscreen] = useFullscreenHandler();
-  const [isExportingPdf, exportPdf] = usePdfExport(dashboard);
+  const [isExportingPdf, exportPdf] = usePdfExport(dashboard, filters, globalParameters);
   const editModeHandler = useEditModeHandler(!gridDisabled && canEditDashboard, dashboard.widgets);
 
   useEffect(() => {

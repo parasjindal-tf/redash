@@ -108,9 +108,6 @@ export default function VisualizationRenderer(props) {
   // define pagination size based on context for Table visualization
   if (visualization.type === "TABLE") {
     options.paginationSize = props.context === "widget" ? "small" : "default";
-    if (props.showAllRows) {
-      options.itemsPerPage = Math.max(processedData.rows.length, 1); // single page (pagination hides itself)
-    }
   }
 
   const effectiveType = showDataTable && !isTableViz ? "TABLE" : visualization.type;
@@ -166,7 +163,7 @@ export default function VisualizationRenderer(props) {
             </div>
           )}
           {showFilters && <Filters filters={filters} onChange={handleFiltersChange} />}
-          <div className="hidden-print" style={{ display: "flex", gap: "4px", flexWrap: "wrap" }}>
+          <div style={{ display: "flex", gap: "4px", flexWrap: "wrap" }}>
             {toggleButton}
             {downloadButton}
           </div>
@@ -183,12 +180,10 @@ VisualizationRenderer.propTypes = {
   filters: FiltersType,
   onFiltersChange: PropTypes.func,
   context: PropTypes.oneOf(["query", "widget"]).isRequired,
-  showAllRows: PropTypes.bool, // Table: no pagination (dashboard PDF export)
 };
 
 VisualizationRenderer.defaultProps = {
   showFilters: true,
   filters: [],
   onFiltersChange: () => {},
-  showAllRows: false,
 };

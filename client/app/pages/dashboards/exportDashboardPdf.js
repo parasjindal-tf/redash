@@ -1,171 +1,198 @@
-import { get, last, sortBy } from "lodash";
+import { filter, get, isArray, isNil, isObject, map, sortBy, trim } from "lodash";
 import moment from "moment";
-import ImagePdf from "@/lib/imagePdf";
-import { triggerDownload } from "@/lib/downloadData";
+import { registeredVisualizations } from "@redash/viz/lib";
+import { Plotly } from "@redash/viz/lib/visualizations/chart/plotly";
+import { WidgetTypeEnum } from "@/services/widget";
 
 // A4 portrait, in mm
-const PAGE_WIDTH = 210;
 const PAGE_HEIGHT = 297;
 const MARGIN = 10;
-const GAP = 4;
-const CONTENT_WIDTH = PAGE_WIDTH - 2 * MARGIN;
-const MAX_IMAGE_HEIGHT = PAGE_HEIGHT - 2 * MARGIN;
+const CONTENT_WIDTH = 210 - 2 * MARGIN;
+const GAP = 6;
 
-const PIXEL_RATIO = 2;
-// Long tables are captured in segments of this height (px) to stay well within browser canvas size limits
-const SEGMENT_HEIGHT = 6000;
-const JPEG_QUALITY = 0.92;
+// Charts are rendered by Plotly at this size (px) and scaled to the page width
+const CHART_WIDTH = 1000;
+const CHART_SCALE = 2;
 
-// Controls that should not appear in the PDF
-const EXCLUDED_CLASSES = ["widget-actions", "hidden-print", "modebar-container", "refresh-indicator"];
-const TRANSPARENT_PIXEL = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
+const TEXT_COLOR = [51, 51, 51];
+const MUTED_COLOR = [120, 120, 120];
 
-function isIncluded(node) {
-  return !(node.classList && EXCLUDED_CLASSES.some((name) => node.classList.contains(name)));
+function toText(value) {
+  if (isNil(value)) return "";
+  if (isObject(value)) return JSON.stringify(value);
+  return String(value);
 }
 
-function widgetElement(widget) {
-  return document.querySelector(`[data-widgetid="${widget.id}"]`);
+function parameterValueText(parameter) {
+  const value = parameter.getExecutionValue();
+  if (isArray(value)) return value.join(", ");
+  if (isObject(value) && "start" in value) return `${value.start} - ${value.end}`;
+  return toText(value);
 }
 
-function canvasToJpeg(canvas) {
+function widgetTitle(widget) {
+  const { visualization } = widget;
+  const config = registeredVisualizations[visualization.type];
+  const queryName = visualization.query.name;
+  return config && visualization.name !== config.name ? `${visualization.name} - ${queryName}` : queryName;
+}
+
+const CELL_ALIGN = { left: "left", start: "left", center: "center", right: "right", end: "right" };
+
+// The table page currently shown in the widget, as text: same rows (page, sorting, search, column filters),
+// columns (visibility, order, titles) and cell formatting as on screen, with the pre-processor already applied
+function getRenderedTableContent(table) {
+  const isDataCell = (cell) => !cell.classList.contains("table-visualization-spacer");
+  const headerCells = filter(table.querySelectorAll("thead > tr:last-child > th"), isDataCell);
+  const rows = table.querySelectorAll(".ant-table-tbody > tr.ant-table-row");
+  const firstRowCells = rows.length > 0 ? filter(rows[0].children, isDataCell) : [];
+  return {
+    head: [map(headerCells, (cell) => trim(cell.innerText))],
+    body: map(rows, (row) => map(filter(row.children, isDataCell), (cell) => trim(cell.innerText))),
+    columnStyles: Object.assign(
+      {},
+      ...map(firstRowCells, (cell, index) => ({
+        [index]: { halign: CELL_ALIGN[window.getComputedStyle(cell).textAlign] || "left" },
+      }))
+    ),
+  };
+}
+
+// Plotly re-renders the chart at print size; legends that sit below narrow charts go to the side
+function plotlyChartImage(plot, visualization) {
+  const aspect = plot.offsetHeight / plot.offsetWidth || 0.5;
+  const height = Math.round(Math.min(Math.max(CHART_WIDTH * aspect, 300), 800));
+  const layout = { ...plot.layout, width: CHART_WIDTH, height };
+  if (plot.layout.legend && get(visualization, "options.legend.placement", "auto") === "auto") {
+    layout.legend = { ...plot.layout.legend, orientation: "v", x: 1, y: 1, xanchor: "left", yanchor: "top" };
+  }
+  return Plotly.toImage(
+    { data: plot.data, layout, config: plot.config },
+    { format: "png", width: CHART_WIDTH, height, scale: CHART_SCALE }
+  ).then((dataUrl) => ({ dataUrl, width: CHART_WIDTH, height }));
+}
+
+// Other SVG-based visualizations (sunburst, sankey, word cloud, ...)
+function svgImage(svg) {
+  const { width, height } = svg.getBoundingClientRect();
+  const clone = svg.cloneNode(true);
+  clone.setAttribute("xmlns", "http://www.w3.org/2000/svg");
+  clone.setAttribute("width", width);
+  clone.setAttribute("height", height);
+  const source = new XMLSerializer().serializeToString(clone);
   return new Promise((resolve, reject) => {
-    canvas.toBlob(
-      (blob) => (blob ? blob.arrayBuffer().then((buffer) => resolve(new Uint8Array(buffer)), reject) : reject()),
-      "image/jpeg",
-      JPEG_QUALITY
-    );
+    const image = new Image();
+    image.onload = () => {
+      const canvas = document.createElement("canvas");
+      canvas.width = width * CHART_SCALE;
+      canvas.height = height * CHART_SCALE;
+      const context = canvas.getContext("2d");
+      context.fillStyle = "#ffffff";
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      context.drawImage(image, 0, 0, canvas.width, canvas.height);
+      resolve({ dataUrl: canvas.toDataURL("image/png"), width, height });
+    };
+    image.onerror = reject;
+    image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(source)}`;
   });
 }
 
-// Stacks captured elements down A4 pages. Everything uses the same scale (dashboard width = page content width),
-// so text keeps the same size; only elements wider than the page (wide tables) are scaled down to fit.
+// Image size on the page (mm): full content width, shrunk to fit on one page
+function imageSize(width, height) {
+  const h = (height / width) * CONTENT_WIDTH;
+  const maxHeight = PAGE_HEIGHT - 2 * MARGIN;
+  return h > maxHeight ? { w: (CONTENT_WIDTH * maxHeight) / h, h: maxHeight } : { w: CONTENT_WIDTH, h };
+}
+
 class PdfWriter {
-  constructor(capture, dashboardWidth) {
-    this.pdf = new ImagePdf(PAGE_WIDTH, PAGE_HEIGHT);
-    this.capture = capture;
-    this.mmPerPx = CONTENT_WIDTH / dashboardWidth;
-    this.y = MARGIN;
-  }
-
-  scaleFor(pxWidth) {
-    return Math.min(this.mmPerPx, CONTENT_WIDTH / pxWidth);
-  }
-
-  remaining() {
-    return PAGE_HEIGHT - MARGIN - this.y;
-  }
-
-  isPageEmpty() {
-    return this.y === MARGIN;
-  }
-
-  newPage() {
-    this.pdf.addPage();
+  constructor(pdf, autoTable) {
+    this.pdf = pdf;
+    this.autoTable = autoTable;
     this.y = MARGIN;
   }
 
   ensureSpace(height) {
-    if (height > this.remaining() && !this.isPageEmpty()) {
-      this.newPage();
+    if (this.y + height > PAGE_HEIGHT - MARGIN && this.y > MARGIN) {
+      this.pdf.addPage();
+      this.y = MARGIN;
     }
   }
 
-  async drawCanvas(canvas, width, height) {
-    const jpeg = await canvasToJpeg(canvas);
-    this.pdf.addJpeg(jpeg, canvas.width, canvas.height, MARGIN, this.y, width, height);
-    this.y += height;
+  text(content, { size = 9, style = "normal", color = TEXT_COLOR, after = 1 } = {}) {
+    const lines = this.pdf.setFont("helvetica", style).setFontSize(size).splitTextToSize(content, CONTENT_WIDTH);
+    const lineHeight = size * 0.42;
+    lines.forEach((line) => {
+      this.ensureSpace(lineHeight);
+      this.pdf.setTextColor(...color).text(line, MARGIN, this.y + lineHeight * 0.8);
+      this.y += lineHeight;
+    });
+    this.y += after;
   }
 
-  // Anything taller than a page is scaled down to fit one
-  async addElement(element) {
-    if (!element) return;
-    const canvas = await this.capture(element);
-    const pxWidth = canvas.width / PIXEL_RATIO;
-    let width = pxWidth * this.scaleFor(pxWidth);
-    let height = (canvas.height / canvas.width) * width;
-    if (height > MAX_IMAGE_HEIGHT) {
-      width *= MAX_IMAGE_HEIGHT / height;
-      height = MAX_IMAGE_HEIGHT;
-    }
-    this.ensureSpace(height);
-    await this.drawCanvas(canvas, width, height);
-    this.y += GAP;
+  image({ dataUrl, width, height }) {
+    const { w, h } = imageSize(width, height);
+    this.ensureSpace(h);
+    this.pdf.addImage(dataUrl, "PNG", MARGIN, this.y, w, h, undefined, "FAST");
+    this.y += h;
   }
 
-  // Table widget: widget header, then every table row, split across pages at row boundaries
-  // (column headers repeated on each page). The untouched table is captured in tall segments and each page's rows
-  // are cut out of those images, so row heights and column widths stay exactly as rendered.
-  async addTable(element) {
-    const table = element.querySelector(".table-visualization-container");
-    const rows = table ? Array.from(table.querySelectorAll(".ant-table-tbody > tr.ant-table-row")) : [];
-    if (rows.length === 0) {
-      await this.addElement(element.querySelector(".tile"));
-      return;
+  table(options) {
+    this.ensureSpace(20); // keep at least the header and a couple of rows with the widget title
+    this.autoTable(this.pdf, {
+      startY: this.y,
+      margin: { top: MARGIN, right: MARGIN, bottom: MARGIN, left: MARGIN },
+      theme: "grid",
+      styles: { font: "helvetica", fontSize: 7, cellPadding: 1.5, overflow: "linebreak", textColor: TEXT_COLOR },
+      headStyles: { fillColor: [240, 242, 245], textColor: TEXT_COLOR, fontStyle: "bold" },
+      horizontalPageBreak: true, // very wide tables continue on the next page instead of squeezing columns
+      horizontalPageBreakRepeat: 0,
+      ...options,
+    });
+    this.y = this.pdf.lastAutoTable.finalY;
+  }
+
+  // Title and description, moved to the next page together with the content when it doesn't fit
+  widgetHeader(widget, element, contentHeight) {
+    const description = trim(get(element && element.querySelector(".query--description"), "innerText", ""));
+    this.ensureSpace(Math.min(contentHeight + (description ? 12 : 8), PAGE_HEIGHT - 2 * MARGIN));
+    this.text(widgetTitle(widget), { size: 11, style: "bold", after: 0.5 });
+    if (description) this.text(description, { size: 8, color: MUTED_COLOR, after: 1 });
+    this.y += 1;
+  }
+
+  async visualization(widget, element) {
+    const block = await this.visualizationBlock(widget, element);
+    this.widgetHeader(widget, element, block.height);
+    block.write();
+  }
+
+  // What to write for the widget and roughly how much space it needs to start (mm)
+  async visualizationBlock(widget, element) {
+    const message = (content, color = MUTED_COLOR) => ({ height: 5, write: () => this.text(content, { color }) });
+    const queryResult = widget.getQueryResult();
+    const status = queryResult && queryResult.getStatus();
+    if (status === "failed") return message(`Error running query: ${queryResult.getError()}`, [200, 50, 50]);
+    if (status !== "done") return message("This widget has not finished loading.");
+
+    const { visualization } = widget;
+    const renderer = element && element.querySelector(".visualization-renderer");
+    if (!renderer) return message("No data");
+    const tableBlock = (options) => ({ height: 20, write: () => this.table(options) }); // header and a few rows
+    const imageBlock = (image) => ({ height: imageSize(image.width, image.height).h, write: () => this.image(image) });
+
+    if (visualization.type === "TABLE") {
+      const table = renderer.querySelector(".table-visualization-container");
+      return table ? tableBlock(getRenderedTableContent(table)) : message("No data");
     }
-
-    const tableTop = table.getBoundingClientRect().top;
-    const rowTops = rows.map((row) => row.getBoundingClientRect().top - tableTop);
-    const rowBottoms = rows.map((row) => row.getBoundingClientRect().bottom - tableTop);
-    const columnsHeight = rowTops[0];
-    const tableWidth = Math.ceil(Math.max(table.scrollWidth, table.offsetWidth)); // wide tables overflow
-    const tableHeight = Math.ceil(last(rowBottoms));
-    const mmPerPx = this.scaleFor(tableWidth);
-
-    let segment = null;
-    // Image of the table between `top` and `bottom` (px from the table top)
-    const cut = async (top, bottom) => {
-      if (!segment || top < segment.top || bottom > segment.top + segment.height) {
-        const height = Math.ceil(Math.min(Math.max(SEGMENT_HEIGHT, bottom - top), tableHeight - top));
-        const canvas = await this.capture(table, {
-          width: tableWidth,
-          height,
-          style: { transform: `translateY(${-top}px)` },
-        });
-        segment = { top, height, canvas };
-      }
-      const slice = document.createElement("canvas");
-      slice.width = segment.canvas.width;
-      slice.height = Math.ceil((bottom - top) * PIXEL_RATIO);
-      slice.getContext("2d").drawImage(segment.canvas, 0, -Math.round((top - segment.top) * PIXEL_RATIO));
-      return slice;
-    };
-
-    const header = await this.capture(element.querySelector(".widget-header"));
-    const headerWidth = (header.width / PIXEL_RATIO) * this.mmPerPx;
-    const headerHeight = (header.height / header.width) * headerWidth;
-    // keep the widget header together with the column headers and the first rows
-    const firstRowsHeight = (rowBottoms[Math.min(2, rows.length - 1)] - rowTops[0] + columnsHeight) * mmPerPx;
-    this.ensureSpace(headerHeight + firstRowsHeight);
-    await this.drawCanvas(header, headerWidth, headerHeight);
-
-    const columns = await cut(0, columnsHeight);
-    let start = 0;
-    while (start < rows.length) {
-      const available = this.remaining() / mmPerPx - columnsHeight;
-      let end = start;
-      while (end + 1 < rows.length && rowBottoms[end + 1] - rowTops[start] <= available) {
-        end += 1;
-      }
-      if (rowBottoms[end] - rowTops[start] > available && !this.isPageEmpty()) {
-        this.newPage();
-      } else {
-        const rowsImage = await cut(rowTops[start], rowBottoms[end]); // eslint-disable-line no-await-in-loop
-        const pageImage = document.createElement("canvas");
-        pageImage.width = rowsImage.width;
-        pageImage.height = columns.height + rowsImage.height;
-        const context = pageImage.getContext("2d");
-        context.drawImage(columns, 0, 0);
-        context.drawImage(rowsImage, 0, columns.height);
-        // eslint-disable-next-line no-await-in-loop
-        await this.drawCanvas(pageImage, tableWidth * mmPerPx, (pageImage.height / PIXEL_RATIO) * mmPerPx);
-        start = end + 1;
-        if (start < rows.length) {
-          this.newPage();
-        }
-      }
-    }
-    this.y += GAP;
+    const plot = renderer.querySelector(".js-plotly-plot");
+    const htmlTable = renderer.querySelector("table.pvtTable") || renderer.querySelector("table");
+    const svg = renderer.querySelector("svg");
+    if (renderer.querySelector(".leaflet-container")) return message("Map visualizations are not included in the PDF.");
+    if (plot) return imageBlock(await plotlyChartImage(plot, visualization));
+    if (htmlTable) return tableBlock({ html: htmlTable });
+    if (svg) return imageBlock(await svgImage(svg));
+    // counter and other text visualizations
+    return { height: 8, write: () => this.text(trim(renderer.innerText), { size: 12, style: "bold" }) };
   }
 }
 
@@ -174,38 +201,33 @@ function getFileName(dashboard) {
   return `${name}_${moment().format("YYYY_MM_DD")}.pdf`;
 }
 
-// Expects the dashboard in export mode (single-column grid, tables with all rows; see usePdfExport).
-// Widgets are stacked full width in grid order.
-export default async function exportDashboardPdf(dashboard) {
-  const htmlToImage = await import("html-to-image");
+// Builds an A4 portrait PDF of the dashboard as shown: tables as text (the page currently shown in each table
+// widget, split across PDF pages with repeated headers), charts as images, widgets stacked in grid order.
+export default async function exportDashboardPdf(dashboard, { filters = [], parameters = [] } = {}) {
+  const [{ jsPDF }, { autoTable }] = await Promise.all([import("jspdf"), import("jspdf-autotable")]);
+  const pdf = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" }); // eslint-disable-line new-cap
+  const writer = new PdfWriter(pdf, autoTable);
 
-  const page = document.querySelector(".dashboard-page");
-  const fontEmbedCSS = await htmlToImage.getFontEmbedCSS(page);
-  const capture = (element, options = {}) =>
-    htmlToImage.toCanvas(element, {
-      pixelRatio: PIXEL_RATIO,
-      backgroundColor: "#ffffff",
-      fontEmbedCSS,
-      imagePlaceholder: TRANSPARENT_PIXEL,
-      filter: isIncluded,
-      ...options,
-    });
-
-  const writer = new PdfWriter(capture, page.querySelector(".react-grid-layout").offsetWidth);
-  await writer.addElement(page.querySelector(".dashboard-header .page-title h3"));
-  await writer.addElement(page.querySelector('[data-test="DashboardParameters"]'));
-  await writer.addElement(page.querySelector('[data-test="DashboardFilters"]'));
+  writer.text(dashboard.name, { size: 16, style: "bold", after: 1 });
+  writer.text(`Generated ${moment().format("DD MMM YYYY, HH:mm")}`, { size: 8, color: MUTED_COLOR, after: 3 });
+  parameters.forEach((parameter) => {
+    writer.text(`${parameter.title || parameter.name}: ${parameterValueText(parameter)}`, { size: 8 });
+  });
+  filters
+    .filter((f) => !isNil(f.current) && !(isArray(f.current) && f.current.length === 0))
+    .forEach((f) => writer.text(`${f.friendlyName || f.name}: ${toText(f.current)}`, { size: 8 }));
+  writer.y += GAP - 2;
 
   for (const widget of sortBy(dashboard.widgets, ["options.position.row", "options.position.col"])) {
-    const element = widgetElement(widget);
-    if (element) {
-      if (get(widget, "visualization.type") === "TABLE") {
-        await writer.addTable(element); // eslint-disable-line no-await-in-loop
-      } else {
-        await writer.addElement(element.querySelector(".tile")); // eslint-disable-line no-await-in-loop
-      }
+    const element = document.querySelector(`[data-widgetid="${widget.id}"]`);
+    if (widget.type === WidgetTypeEnum.TEXTBOX) {
+      const text = element ? trim(element.innerText) : trim(widget.text);
+      if (text) writer.text(text);
+    } else if (widget.type === WidgetTypeEnum.VISUALIZATION) {
+      await writer.visualization(widget, element); // eslint-disable-line no-await-in-loop
     }
+    writer.y += GAP;
   }
 
-  triggerDownload(writer.pdf.toBlob(), getFileName(dashboard), "application/pdf");
+  pdf.save(getFileName(dashboard));
 }

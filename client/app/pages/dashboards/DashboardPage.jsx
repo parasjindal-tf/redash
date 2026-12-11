@@ -166,7 +166,6 @@ function DashboardComponent(props) {
           widgets={dashboard.widgets}
           filters={filters}
           isEditing={editingLayout}
-          isExporting={isExportingPdf}
           onLayoutChange={editingLayout ? saveDashboardLayout : () => {}}
           onBreakpointChange={setGridDisabled}
           onLoadWidget={loadWidget}

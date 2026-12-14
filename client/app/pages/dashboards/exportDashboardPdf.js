@@ -1,8 +1,10 @@
-import { filter, get, isArray, isNil, isObject, map, sortBy, trim } from "lodash";
+import { filter, get, isArray, isNil, isObject, map, max, sortBy, sum, trim } from "lodash";
 import moment from "moment";
 import { registeredVisualizations } from "@redash/viz/lib";
 import { Plotly } from "@redash/viz/lib/visualizations/chart/plotly";
 import { WidgetTypeEnum } from "@/services/widget";
+import notoSansRegularUrl from "@/assets/fonts/noto-sans/NotoSans-Regular.ttf";
+import notoSansBoldUrl from "@/assets/fonts/noto-sans/NotoSans-Bold.ttf";
 
 // A4 portrait, in mm
 const PAGE_HEIGHT = 297;
@@ -14,8 +16,42 @@ const GAP = 6;
 const CHART_WIDTH = 1000;
 const CHART_SCALE = 2;
 
+const TABLE_FONT_SIZE = 7;
+const TABLE_CELL_PADDING = 1.5;
+
 const TEXT_COLOR = [51, 51, 51];
 const MUTED_COLOR = [120, 120, 120];
+
+// jsPDF's built-in fonts can't draw characters such as ₹: it then writes the text with a gap after every
+// character but measures it without them, so table cells overflow. Noto Sans covers them.
+const FONT = "NotoSans";
+const FONT_FILES = { normal: notoSansRegularUrl, bold: notoSansBoldUrl };
+
+function fetchBase64(url) {
+  return fetch(url)
+    .then((response) => response.blob())
+    .then(
+      (blob) =>
+        new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result.split(",")[1]); // strip the "data:...;base64," prefix
+          reader.onerror = reject;
+          reader.readAsDataURL(blob);
+        })
+    );
+}
+
+function addFonts(pdf) {
+  return Promise.all(
+    map(FONT_FILES, (url, style) =>
+      fetchBase64(url).then((base64) => {
+        const fileName = `${FONT}-${style}.ttf`;
+        pdf.addFileToVFS(fileName, base64);
+        pdf.addFont(fileName, FONT, style);
+      })
+    )
+  );
+}
 
 function toText(value) {
   if (isNil(value)) return "";
@@ -72,10 +108,14 @@ function plotlyChartImage(plot, visualization) {
   ).then((dataUrl) => ({ dataUrl, width: CHART_WIDTH, height }));
 }
 
-// Other SVG-based visualizations (sunburst, sankey, word cloud, ...)
+// Other SVG-based visualizations (sunburst, sankey, word cloud, ...). Uses the SVG's own size rather than the
+// on-screen one: the word cloud is shrunk to its widget with a CSS transform, which would crop the image
 function svgImage(svg) {
-  const { width, height } = svg.getBoundingClientRect();
+  const rect = svg.getBoundingClientRect();
+  const width = svg.width.baseVal.value || rect.width;
+  const height = svg.height.baseVal.value || rect.height;
   const clone = svg.cloneNode(true);
+  clone.style.transform = "";
   clone.setAttribute("xmlns", "http://www.w3.org/2000/svg");
   clone.setAttribute("width", width);
   clone.setAttribute("height", height);
@@ -119,7 +159,7 @@ class PdfWriter {
   }
 
   text(content, { size = 9, style = "normal", color = TEXT_COLOR, after = 1 } = {}) {
-    const lines = this.pdf.setFont("helvetica", style).setFontSize(size).splitTextToSize(content, CONTENT_WIDTH);
+    const lines = this.pdf.setFont(FONT, style).setFontSize(size).splitTextToSize(content, CONTENT_WIDTH);
     const lineHeight = size * 0.42;
     lines.forEach((line) => {
       this.ensureSpace(lineHeight);
@@ -136,15 +176,36 @@ class PdfWriter {
     this.y += h;
   }
 
+  // Narrowest the table can get with every cell wrapped at word boundaries (mm)
+  minTableWidth(rows) {
+    this.pdf.setFont(FONT, "bold").setFontSize(TABLE_FONT_SIZE);
+    const columnWidths = [];
+    rows.forEach((row) =>
+      row.forEach((cell, index) => {
+        const longestWord = max(map(cell.split(/\s+/), (word) => this.pdf.getTextWidth(word))) || 0;
+        columnWidths[index] = Math.max(columnWidths[index] || 0, longestWord + 2 * TABLE_CELL_PADDING);
+      })
+    );
+    return sum(columnWidths);
+  }
+
   table(options) {
     this.ensureSpace(20); // keep at least the header and a couple of rows with the widget title
+    // Tables wrap their text to fit the page; only those too wide even then continue on the next page
+    const tooWide = !options.body || this.minTableWidth([...options.head, ...options.body]) > CONTENT_WIDTH;
     this.autoTable(this.pdf, {
       startY: this.y,
       margin: { top: MARGIN, right: MARGIN, bottom: MARGIN, left: MARGIN },
       theme: "grid",
-      styles: { font: "helvetica", fontSize: 7, cellPadding: 1.5, overflow: "linebreak", textColor: TEXT_COLOR },
+      styles: {
+        font: FONT,
+        fontSize: TABLE_FONT_SIZE,
+        cellPadding: TABLE_CELL_PADDING,
+        overflow: "linebreak",
+        textColor: TEXT_COLOR,
+      },
       headStyles: { fillColor: [240, 242, 245], textColor: TEXT_COLOR, fontStyle: "bold" },
-      horizontalPageBreak: true, // very wide tables continue on the next page instead of squeezing columns
+      horizontalPageBreak: tooWide,
       horizontalPageBreakRepeat: 0,
       ...options,
     });
@@ -206,6 +267,7 @@ function getFileName(dashboard) {
 export default async function exportDashboardPdf(dashboard, { filters = [], parameters = [] } = {}) {
   const [{ jsPDF }, { autoTable }] = await Promise.all([import("jspdf"), import("jspdf-autotable")]);
   const pdf = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" }); // eslint-disable-line new-cap
+  await addFonts(pdf);
   const writer = new PdfWriter(pdf, autoTable);
 
   writer.text(dashboard.name, { size: 16, style: "bold", after: 1 });

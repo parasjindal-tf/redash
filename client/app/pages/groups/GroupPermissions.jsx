@@ -1,6 +1,7 @@
-import { includes, map, without } from "lodash";
+import { get, includes, isEqual, map, sortBy, without } from "lodash";
 import React from "react";
 import Alert from "antd/lib/alert";
+import Button from "antd/lib/button";
 import Checkbox from "antd/lib/checkbox";
 
 import routeWithUserSession from "@/components/ApplicationArea/routeWithUserSession";
@@ -33,6 +34,12 @@ class GroupPermissions extends React.Component {
 
   group = null;
 
+  // Ticks are kept here until Save, so all changes go to the server in one request.
+  state = {
+    selectedPermissions: [],
+    isSaving: false,
+  };
+
   sidebarMenu = [
     {
       key: "users",
@@ -63,9 +70,9 @@ class GroupPermissions extends React.Component {
     Columns.custom(
       (text, permission) => (
         <Checkbox
-          checked={this.isAdminGroup() || includes(this.group.permissions, permission.name)}
-          disabled={this.isAdminGroup() || !currentUser.isAdmin}
-          onChange={(event) => this.setPermission(permission, event.target.checked)}
+          checked={this.isAdminGroup() || includes(this.state.selectedPermissions, permission.name)}
+          disabled={this.isAdminGroup() || !currentUser.isAdmin || this.state.isSaving}
+          onChange={(event) => this.togglePermission(permission.name, event.target.checked)}
           aria-label={permission.title}
         />
       ),
@@ -93,7 +100,7 @@ class GroupPermissions extends React.Component {
     Group.get({ id: this.groupId })
       .then((group) => {
         this.group = group;
-        this.forceUpdate();
+        this.setState({ selectedPermissions: group.permissions });
       })
       .catch((error) => {
         this.props.controller.handleError(error);
@@ -103,18 +110,29 @@ class GroupPermissions extends React.Component {
   // Admins always have every permission, so the admin group can't be changed.
   isAdminGroup = () => includes(this.group.permissions, "admin");
 
-  setPermission = (permission, checked) => {
-    const permissions = checked
-      ? [...this.group.permissions, permission.name]
-      : without(this.group.permissions, permission.name);
+  hasChanges = () => !isEqual(sortBy(this.state.selectedPermissions), sortBy(this.group.permissions));
 
-    Group.save({ id: this.groupId, permissions })
+  togglePermission = (name, checked) => {
+    this.setState(({ selectedPermissions }) => ({
+      selectedPermissions: checked ? [...selectedPermissions, name] : without(selectedPermissions, name),
+    }));
+  };
+
+  discardChanges = () => {
+    this.setState({ selectedPermissions: this.group.permissions });
+  };
+
+  savePermissions = () => {
+    this.setState({ isSaving: true });
+    Group.save({ id: this.groupId, permissions: this.state.selectedPermissions })
       .then((group) => {
         this.group = group;
-        this.forceUpdate();
+        this.setState({ selectedPermissions: group.permissions, isSaving: false });
+        notification.success("Permissions saved.");
       })
-      .catch(() => {
-        notification.error("Failed to change group permissions.");
+      .catch((error) => {
+        this.setState({ isSaving: false });
+        notification.error(get(error, "response.data.message", "Failed to save group permissions."));
       });
   };
 
@@ -146,6 +164,26 @@ class GroupPermissions extends React.Component {
                 <div className="table-responsive">
                   <ItemsTable items={controller.pageItems} columns={this.listColumns} showHeader={false} />
                 </div>
+                {currentUser.isAdmin && !this.isAdminGroup() && (
+                  <div className="d-flex align-items-center m-t-10">
+                    <Button
+                      type="primary"
+                      disabled={!this.hasChanges()}
+                      loading={this.state.isSaving}
+                      onClick={this.savePermissions}
+                    >
+                      Save
+                    </Button>
+                    <Button
+                      className="m-l-5"
+                      disabled={!this.hasChanges() || this.state.isSaving}
+                      onClick={this.discardChanges}
+                    >
+                      Discard Changes
+                    </Button>
+                    {this.hasChanges() && <span className="text-muted m-l-10">You have unsaved changes.</span>}
+                  </div>
+                )}
               </React.Fragment>
             )}
           </Layout.Content>

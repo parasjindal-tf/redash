@@ -366,7 +366,7 @@ The schema part doesn't touch existing content: every existing row gets `folder_
 | Group page "Folders" tab, route `/groups/:groupId/folders`, with "Add Folders" in `components/groups/DetailsPageSidebar.jsx` | `pages/groups/GroupFolders.jsx` | `pages/groups/GroupDataSources.jsx` |
 | Permission names, titles and explanations | `components/groups/groupPermissions.js` | |
 | Create group dialog: name plus checkboxes with explanations, all `defaultGroupPermissions` (= all) ticked in advance | `components/groups/CreateGroupDialog.jsx` | existing dialog |
-| Group page "Permissions" tab, route `/groups/:groupId/permissions`: one row per permission with a checkbox, saved on click. Admin group shown all-ticked and disabled. | `pages/groups/GroupPermissions.jsx`, menu entry in every group page's `sidebarMenu` | `pages/groups/GroupDataSources.jsx` |
+| Group page "Permissions" tab, route `/groups/:groupId/permissions`: one row per permission with a checkbox. Ticks are kept on the page and sent in one `POST /api/groups/<id>` when the admin clicks Save; "Discard Changes" restores the saved set. Admin group shown all-ticked and disabled, with no Save button. | `pages/groups/GroupPermissions.jsx`, menu entry in every group page's `sidebarMenu` | `pages/groups/GroupDataSources.jsx` |
 
 All admin-only controls are hidden with `currentUser.isAdmin`. The server enforces admin access regardless. Follow the usual client rules: per-component antd imports, Prettier 120, and co-located `.less` files.
 

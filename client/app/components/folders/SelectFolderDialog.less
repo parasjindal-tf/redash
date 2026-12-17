@@ -1,25 +1,49 @@
 @import (reference, less) "~@/assets/less/ant";
 
+@folder-color: #f5b939;
+
 .select-folder-dialog {
+  .select-folder-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin: 8px 0 6px;
+    font-size: 12px;
+  }
+
   .select-folder-tree {
-    max-height: 320px;
+    max-height: 340px;
     overflow-y: auto;
     border: 1px solid @border-color-base;
     border-radius: @border-radius-base;
-    padding: 4px;
+    padding: 6px 4px;
 
     .ant-tree-treenode {
-      width: 100%;
+      padding: 0 0 2px;
+    }
+
+    .ant-tree-switcher {
+      cursor: pointer;
+      color: @text-color-secondary;
+
+      &:hover {
+        color: @primary-color;
+      }
     }
 
     .ant-tree-node-content-wrapper {
       display: flex;
       align-items: center;
-      padding: 2px 8px;
+      min-height: 30px;
+      padding: 0 8px;
+      cursor: pointer;
+      border-radius: @border-radius-base;
 
       .ant-tree-iconEle {
-        color: #f5b939; // folder yellow
         flex: none;
+        margin-right: 6px;
+        color: @folder-color;
+        font-size: 16px;
       }
 
       .ant-tree-title {
@@ -27,10 +51,33 @@
         min-width: 0;
       }
 
+      &:hover {
+        background-color: @background-color-light;
+      }
+
       &.ant-tree-node-selected {
-        background-color: fade(@primary-color, 15%);
+        background-color: fade(@primary-color, 12%);
         box-shadow: inset 3px 0 0 @primary-color;
         font-weight: 500;
+      }
+    }
+
+    .select-folder-root-node > .ant-tree-switcher .ant-tree-switcher-leaf-line {
+      display: none;
+    }
+
+    // Search results are a flat list, so there is nothing to expand.
+    .select-folder-search-results .ant-tree-switcher {
+      display: none;
+    }
+
+    // "No folder" is a different kind of choice from the folders below it.
+    .select-folder-no-folder {
+      margin-bottom: 4px;
+      border-bottom: 1px dashed @border-color-split;
+
+      .ant-tree-iconEle {
+        color: @text-color-secondary;
       }
     }
   }
@@ -40,15 +87,21 @@
     align-items: center;
 
     .select-folder-node-title {
-      flex: 1;
-      min-width: 0;
+      flex: none;
+      max-width: 60%;
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
     }
 
-    .select-folder-node-subtitle {
+    .select-folder-node-description {
+      flex: 1;
+      min-width: 0;
       margin-left: 8px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-size: 12px;
       font-weight: normal;
       color: @text-color-secondary;
     }
@@ -59,12 +112,39 @@
     }
 
     .select-folder-node-check {
-      margin-left: 8px;
+      flex: none;
+      width: 22px;
+      margin-left: auto;
+      text-align: right;
       color: @primary-color;
     }
   }
 
-  .select-folder-destination {
-    margin-top: 10px;
+  .select-folder-summary {
+    margin-top: 12px;
+    padding: 8px 12px;
+    background: @background-color-light;
+    border-radius: @border-radius-base;
+
+    .select-folder-summary-row {
+      display: flex;
+      align-items: center;
+      min-height: 24px;
+    }
+
+    .select-folder-summary-label {
+      flex: none;
+      width: 44px;
+      color: @text-color-secondary;
+    }
+
+    .select-folder-summary-arrow {
+      margin-right: 6px;
+      color: @primary-color;
+    }
+
+    .select-folder-location-icon {
+      color: @folder-color;
+    }
   }
 }

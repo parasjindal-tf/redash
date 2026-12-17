@@ -1,4 +1,3 @@
-import { find } from "lodash";
 import React, { useCallback, useEffect, useRef } from "react";
 import cx from "classnames";
 import Button from "antd/lib/button";
@@ -10,10 +9,7 @@ import Paginator from "@/components/Paginator";
 import DynamicComponent from "@/components/DynamicComponent";
 import { QueryTagsControl } from "@/components/tags-control/TagsControl";
 import SchedulePhrase from "@/components/queries/SchedulePhrase";
-import FolderTree from "@/components/folders/FolderTree";
-import FolderBreadcrumb from "@/components/folders/FolderBreadcrumb";
-import useFolders from "@/components/folders/useFolders";
-import { addItemsToFolder, moveItemsToFolder } from "@/components/folders/folderActions";
+import { moveItemsToFolder } from "@/components/folders/folderActions";
 
 import { wrap as itemsList, ControllerType } from "@/components/items-list/ItemsList";
 import useItemsListExtraActions from "@/components/items-list/hooks/useItemsListExtraActions";
@@ -101,10 +97,6 @@ function QueriesList({ controller }) {
   const controllerRef = useRef();
   controllerRef.current = controller;
 
-  const [folders, reloadFolders] = useFolders();
-  const folderId = controller.params.folderId ? parseInt(controller.params.folderId, 10) : null;
-  const currentFolder = find(folders, { id: folderId });
-
   const updateSearch = useCallback(
     (searchTemm) => {
       controller.updateSearch(searchTemm, { isServerSideFTS: !clientConfig.multiByteSearchEnabled });
@@ -139,7 +131,9 @@ function QueriesList({ controller }) {
         <Button
           size="small"
           onClick={() =>
-            moveItemsToFolder({ queryIds: [item.id], currentFolderId: item.folder_id }).then(() => controller.update())
+            moveItemsToFolder({ queryIds: [item.id], currentFolderId: item.folder_id, itemName: item.name }).then(() =>
+              controller.update()
+            )
           }
         >
           Move
@@ -178,21 +172,9 @@ function QueriesList({ controller }) {
               onChange={updateSearch}
             />
             <Sidebar.Menu items={sidebarMenu} selected={controller.params.currentPage} />
-            <FolderTree folders={folders} listType="queries" selectedFolderId={folderId} onChange={reloadFolders} />
             <Sidebar.Tags url="api/queries/tags" onChange={controller.updateSelectedTags} showUnselectAll />
           </Layout.Sidebar>
           <Layout.Content>
-            {currentFolder && (
-              <div className="d-flex align-items-center justify-content-between m-b-10">
-                <FolderBreadcrumb folder={currentFolder} listType="queries" />
-                {currentUser.isAdmin && (
-                  <Button onClick={() => addItemsToFolder(currentFolder, "queries").then(() => controller.update())}>
-                    <i className="fa fa-plus m-r-5" aria-hidden="true" />
-                    Add to this folder
-                  </Button>
-                )}
-              </div>
-            )}
             {controller.isLoaded && controller.isEmpty ? (
               <QueriesListEmptyState
                 page={controller.params.currentPage}
@@ -240,13 +222,9 @@ const QueriesListPage = itemsList(
   QueriesList,
   () =>
     new ResourceItemsSource({
-      getRequest(request, { params: { folderId } }) {
-        return folderId ? { ...request, folder: parseInt(folderId, 10) } : request;
-      },
       getResource({ params: { currentPage } }) {
         return {
           all: Query.query.bind(Query),
-          folder: Query.query.bind(Query),
           my: Query.myQueries.bind(Query),
           favorites: Query.favorites.bind(Query),
           archive: Query.archive.bind(Query),
@@ -281,14 +259,6 @@ routes.register(
     path: "/queries/archive",
     title: "Archived Queries",
     render: (pageProps) => <QueriesListPage {...pageProps} currentPage="archive" />,
-  })
-);
-routes.register(
-  "Queries.Folder",
-  routeWithUserSession({
-    path: "/queries/folders/:folderId([^-]+)(-.*)?",
-    title: "Queries",
-    render: (pageProps) => <QueriesListPage {...pageProps} currentPage="folder" />,
   })
 );
 routes.register(

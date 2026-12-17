@@ -68,10 +68,12 @@ function useDashboard(dashboardData) {
   }, [dashboard]);
 
   const moveToFolder = useCallback(() => {
-    moveItemsToFolder({ dashboardIds: [dashboard.id], currentFolderId: dashboard.folder_id }).then((folderId) =>
-      setDashboard((currentDashboard) => extend({}, currentDashboard, { folder_id: folderId }))
-    );
-  }, [dashboard.id, dashboard.folder_id]);
+    moveItemsToFolder({
+      dashboardIds: [dashboard.id],
+      currentFolderId: dashboard.folder_id,
+      itemName: dashboard.name,
+    }).then((folderId) => setDashboard((currentDashboard) => extend({}, currentDashboard, { folder_id: folderId })));
+  }, [dashboard.id, dashboard.folder_id, dashboard.name]);
 
   const updateDashboard = useCallback(
     (data, includeVersion = true) => {

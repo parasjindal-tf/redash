@@ -1,4 +1,3 @@
-import { find } from "lodash";
 import React from "react";
 import cx from "classnames";
 
@@ -16,10 +15,7 @@ import * as Sidebar from "@/components/items-list/components/Sidebar";
 import ItemsTable, { Columns } from "@/components/items-list/components/ItemsTable";
 import useItemsListExtraActions from "@/components/items-list/hooks/useItemsListExtraActions";
 import CreateDashboardDialog from "@/components/dashboards/CreateDashboardDialog";
-import FolderTree from "@/components/folders/FolderTree";
-import FolderBreadcrumb from "@/components/folders/FolderBreadcrumb";
-import useFolders from "@/components/folders/useFolders";
-import { addItemsToFolder, moveItemsToFolder } from "@/components/folders/folderActions";
+import { moveItemsToFolder } from "@/components/folders/folderActions";
 import Layout from "@/components/layouts/ContentWithSidebar";
 
 import { Dashboard } from "@/services/dashboard";
@@ -86,10 +82,6 @@ function DashboardListExtraActions(props) {
 }
 
 function DashboardList({ controller }) {
-  const [folders, reloadFolders] = useFolders();
-  const folderId = controller.params.folderId ? parseInt(controller.params.folderId, 10) : null;
-  const currentFolder = find(folders, { id: folderId });
-
   let usedListColumns = listColumns;
   if (controller.params.currentPage === "favorites") {
     usedListColumns = [
@@ -104,8 +96,8 @@ function DashboardList({ controller }) {
         <Button
           size="small"
           onClick={() =>
-            moveItemsToFolder({ dashboardIds: [item.id], currentFolderId: item.folder_id }).then(() =>
-              controller.update()
+            moveItemsToFolder({ dashboardIds: [item.id], currentFolderId: item.folder_id, itemName: item.name }).then(
+              () => controller.update()
             )
           }
         >
@@ -145,24 +137,10 @@ function DashboardList({ controller }) {
               onChange={controller.updateSearch}
             />
             <Sidebar.Menu items={sidebarMenu} selected={controller.params.currentPage} />
-            <FolderTree folders={folders} listType="dashboards" selectedFolderId={folderId} onChange={reloadFolders} />
             <Sidebar.Tags url="api/dashboards/tags" onChange={controller.updateSelectedTags} showUnselectAll />
           </Layout.Sidebar>
           <Layout.Content>
             <div data-test="DashboardLayoutContent">
-              {currentFolder && (
-                <div className="d-flex align-items-center justify-content-between m-b-10">
-                  <FolderBreadcrumb folder={currentFolder} listType="dashboards" />
-                  {currentUser.isAdmin && (
-                    <Button
-                      onClick={() => addItemsToFolder(currentFolder, "dashboards").then(() => controller.update())}
-                    >
-                      <i className="fa fa-plus m-r-5" aria-hidden="true" />
-                      Add to this folder
-                    </Button>
-                  )}
-                </div>
-              )}
               {controller.isLoaded && controller.isEmpty ? (
                 <DashboardListEmptyState
                   page={controller.params.currentPage}
@@ -210,13 +188,9 @@ const DashboardListPage = itemsList(
   DashboardList,
   () =>
     new ResourceItemsSource({
-      getRequest(request, { params: { folderId } }) {
-        return folderId ? { ...request, folder: parseInt(folderId, 10) } : request;
-      },
       getResource({ params: { currentPage } }) {
         return {
           all: Dashboard.query.bind(Dashboard),
-          folder: Dashboard.query.bind(Dashboard),
           my: Dashboard.myDashboards.bind(Dashboard),
           favorites: Dashboard.favorites.bind(Dashboard),
         }[currentPage];
@@ -234,14 +208,6 @@ routes.register(
     path: "/dashboards",
     title: "Dashboards",
     render: (pageProps) => <DashboardListPage {...pageProps} currentPage="all" />,
-  })
-);
-routes.register(
-  "Dashboards.Folder",
-  routeWithUserSession({
-    path: "/dashboards/folders/:folderId([^-]+)(-.*)?",
-    title: "Dashboards",
-    render: (pageProps) => <DashboardListPage {...pageProps} currentPage="folder" />,
   })
 );
 routes.register(

@@ -9,6 +9,7 @@ import useMedia from "use-media";
 import Link from "@/components/Link";
 import EditInPlace from "@/components/EditInPlace";
 import FavoritesControl from "@/components/FavoritesControl";
+import ItemFolderBreadcrumb from "@/components/folders/ItemFolderBreadcrumb";
 import { QueryTagsControl } from "@/components/tags-control/TagsControl";
 import getTags from "@/services/getTags";
 import { clientConfig, currentUser } from "@/services/auth";
@@ -157,6 +158,7 @@ export default function QueryPageHeader({
   return (
     <div className="query-page-header">
       <div className="title-with-tags">
+        {!queryFlags.isNew && <ItemFolderBreadcrumb folderId={query.folder_id} />}
         <div className="page-title">
           <div className="d-flex align-items-center">
             {!queryFlags.isNew && <FavoritesControl item={query} />}

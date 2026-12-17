@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Folder from "@/services/folder";
 
-// Loads the folders the current user can open. Returns [folders, reload].
+// Loads the folders the current user can open. Returns [folders, reload]; folders is null until loaded.
 export default function useFolders() {
-  const [folders, setFolders] = useState([]);
+  const [folders, setFolders] = useState(null);
   const isMountedRef = useRef(true);
 
   const reload = useCallback(

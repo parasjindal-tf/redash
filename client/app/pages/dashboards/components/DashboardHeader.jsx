@@ -10,6 +10,7 @@ import Modal from "antd/lib/modal";
 import Tooltip from "@/components/Tooltip";
 import FavoritesControl from "@/components/FavoritesControl";
 import EditInPlace from "@/components/EditInPlace";
+import ItemFolderBreadcrumb from "@/components/folders/ItemFolderBreadcrumb";
 import PlainButton from "@/components/PlainButton";
 import { DashboardTagsControl } from "@/components/tags-control/TagsControl";
 import getTags from "@/services/getTags";
@@ -33,6 +34,7 @@ function DashboardPageTitle({ dashboardConfiguration }) {
   const { dashboard, canEditDashboard, updateDashboard, editingLayout } = dashboardConfiguration;
   return (
     <div className="title-with-tags">
+      <ItemFolderBreadcrumb folderId={dashboard.folder_id} />
       <div className="page-title">
         <FavoritesControl item={dashboard} />
         <h3>

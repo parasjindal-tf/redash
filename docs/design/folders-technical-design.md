@@ -226,7 +226,7 @@ All handlers go in a new `redash/handlers/folders.py`, built on `BaseResource` a
 
 Item moves have their own endpoint instead of going through `POST /api/queries/<id>` / `POST /api/dashboards/<id>`, which ignore `folder_id`. The reasons:
 - one admin check, and one event per move, in one place
-- bulk moves for the "Add to this folder" dialog
+- bulk moves for the Folders page "Add" dialog
 - no clash with the optimistic version checks on queries and dashboards (`version_id_col`), which a move would otherwise bump or trip on
 
 ### 5.2 Group-side endpoints (copy `GroupDataSourceListResource` / `GroupDataSourceResource`)
@@ -351,16 +351,18 @@ The schema part doesn't touch existing content: every existing row gets `folder_
 
 | Piece | Location | Based on |
 |---|---|---|
-| Folder API service plus `urlForFolder({id, slug}, type)` | `services/folder.js` | `services/query-snippet.js`, `urlForDashboard` in `services/dashboard.js` |
-| Folder tree (antd `antd/lib/tree`) with admin actions: new, rename, move, delete | `components/folders/FolderTree.jsx` | |
-| Folder picker dialog, including "No folder" | `components/folders/SelectFolderDialog.jsx` | `wrapDialog` from `@/components/DialogWrapper` |
-| Folder actions (create, rename, move, delete, move items, "Add to this folder" search dialog) | `components/folders/folderActions.jsx` | `SelectItemsDialog`, as used by `GroupDataSources.jsx` |
-| Loads the folders the user can open | `components/folders/useFolders.js` | |
+| Folder API service plus `urlForFolder({id, slug})` (`folders/<id>-<slug>`), `folderPath`, `getChildFolders`, `buildFolderTree` | `services/folder.js` | `services/query-snippet.js`, `urlForDashboard` in `services/dashboard.js` |
+| Folders page, routes `Folders.List` (`/folders`) and `Folders.View` (`/folders/:folderId([^-]+)(-.*)?`). Top level lists folders only; inside a folder it loads sub-folders from `GET /api/folders` plus `GET /api/dashboards?folder=` and `GET /api/queries?folder=` (`page_size` 250, `order=name`). Icon/list toggle stored with `lib/localOptions` (`folders.viewMode`), client-side name search, admin "New Folder" and "Add" (Dashboards… / Queries…) | `pages/folders/FoldersPage.jsx`, `FoldersPage.less` | `/dashboards/:dashboardId([^-]+)(-.*)?` route, `PageHeader`, `BigMessage` |
+| Icon grid and list (antd `Table`) views, entry icons, admin "⋯" menu per entry (folder: new sub-folder, rename, move, delete; item: move to folder, remove from folder) | `pages/folders/components/` (`FolderGrid`, `FolderTable`, `FolderEntryIcon`, `FolderEntryActions`) | `components/cards-list/CardsList.less` styling |
+| "Folders" navbar item, first in the list, for users with `list_dashboards` or `view_query`; active on `Folders.*` routes | `components/ApplicationArea/ApplicationLayout/DesktopNavbar.jsx`, `MobileNavbar.jsx` | existing Dashboards / Queries items |
+| Folder picker dialog: "No folder" option, folder icons, "Current" tag, highlighted selection with a check mark, "Destination" path line, folder search (flat list with full paths), Move disabled until the destination changes | `components/folders/SelectFolderDialog.jsx`, `SelectFolderDialog.less` | `wrapDialog` from `@/components/DialogWrapper` |
+| Folder actions (create, rename, move, delete, move items, remove items, "Add" search dialog) | `components/folders/folderActions.jsx` | `SelectItemsDialog`, as used by `GroupDataSources.jsx` |
+| Loads the folders the user can open (`null` until loaded) | `components/folders/useFolders.js` | |
 | Create / rename folder dialog | `components/folders/EditFolderDialog.jsx` | `components/groups/CreateGroupDialog.jsx` |
-| Folder breadcrumb | `components/folders/FolderBreadcrumb.jsx` | |
-| Sidebar tree, breadcrumb, `folder` param, row "Move to folder" action (admin) | `pages/queries-list/QueriesList.jsx`, `pages/dashboards/DashboardList.jsx` | existing `Sidebar.Menu` / `Sidebar.Tags` |
-| Folder routes `/queries/folders/:folderId([^-]+)(-.*)?` and `/dashboards/folders/:folderId([^-]+)(-.*)?` | same files, `routes.register("Queries.Folder", ...)`, `routes.register("Dashboards.Folder", ...)` | existing `/queries/my`, `/queries/archive` routes |
-| "Move to folder" menu item (admin) | query page header menu, dashboard header menu | existing more-menu items |
+| Folder breadcrumb (`Folders › … › folder`) for the Folders page | `components/folders/FolderBreadcrumb.jsx` | |
+| Folder path above a dashboard or query title; fetches `GET /api/folders/<id>` and renders nothing on 403 or when there's no folder | `components/folders/ItemFolderBreadcrumb.jsx`, used in `DashboardHeader.jsx` and `QueryPageHeader.jsx` | |
+| Row "Move" action (admin) on the Queries and Dashboards lists. These pages have no folder tree or folder routes. | `pages/queries-list/QueriesList.jsx`, `pages/dashboards/DashboardList.jsx` | existing `Columns.custom` |
+| "Move to Folder" menu item (admin) | query page header menu, dashboard header menu | existing more-menu items |
 | Group page "Folders" tab, route `/groups/:groupId/folders`, with "Add Folders" in `components/groups/DetailsPageSidebar.jsx` | `pages/groups/GroupFolders.jsx` | `pages/groups/GroupDataSources.jsx` |
 | Permission names, titles and explanations | `components/groups/groupPermissions.js` | |
 | Create group dialog: name plus checkboxes with explanations, all `defaultGroupPermissions` (= all) ticked in advance | `components/groups/CreateGroupDialog.jsx` | existing dialog |

@@ -1,21 +1,27 @@
 import { filter, map, sortBy, toLower } from "lodash";
 import { axios } from "@/services/axios";
 
-// listType is "queries" or "dashboards": folders are browsed from both list pages.
-export const urlForFolder = ({ id, slug }, listType) => `${listType}/folders/${id}-${slug}`;
+export const urlForFolder = ({ id, slug }) => `folders/${id}-${slug}`;
 
-// Builds antd Tree data from the flat folder list. `display_parent_id` points to the nearest
-// folder the user can open, so sub-folders of hidden folders show up at the top level.
-export function buildFolderTree(folders, renderTitle = (folder) => folder.name, parentId = null) {
-  const children = sortBy(
+// "Finance › Reports". `ancestors` only holds folders the user can open.
+export const folderPath = (folder) => [...map(folder.ancestors, (ancestor) => ancestor.name), folder.name].join(" › ");
+
+// Sub-folders of `parentId` (null for the top level), sorted by name. `display_parent_id` points to the
+// nearest folder the user can open, so sub-folders of hidden folders show up at the top level.
+export function getChildFolders(folders, parentId = null) {
+  return sortBy(
     filter(folders, (folder) => (folder.display_parent_id || null) === parentId),
     (folder) => toLower(folder.name)
   );
-  return map(children, (folder) => ({
+}
+
+// Builds antd Tree data from the flat folder list.
+export function buildFolderTree(folders, renderNode = (folder) => ({ title: folder.name }), parentId = null) {
+  return map(getChildFolders(folders, parentId), (folder) => ({
     key: String(folder.id),
-    title: renderTitle(folder),
     folder,
-    children: buildFolderTree(folders, renderTitle, folder.id),
+    ...renderNode(folder),
+    children: buildFolderTree(folders, renderNode, folder.id),
   }));
 }
 

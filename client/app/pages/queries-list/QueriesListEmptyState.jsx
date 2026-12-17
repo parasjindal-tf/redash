@@ -20,8 +20,6 @@ export default function QueriesListEmptyState({ page, searchTerm, selectedTags }
       return <BigMessage message="Mark queries as Favorite to list them here." icon="fa-star" />;
     case "archive":
       return <BigMessage message="Archived queries will be listed here." icon="fa-archive" />;
-    case "folder":
-      return <BigMessage message="There are no queries in this folder." icon="fa-folder-open-o" />;
     case "my":
       const my_msg = currentUser.hasPermission("create_query") ? (
         <span>

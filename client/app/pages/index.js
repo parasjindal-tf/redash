@@ -17,6 +17,8 @@ import "./data-sources/EditDataSource";
 import "./destinations/DestinationsList";
 import "./destinations/EditDestination";
 
+import "./folders/FoldersPage";
+
 import "./groups/GroupsList";
 import "./groups/GroupDataSources";
 import "./groups/GroupFolders";

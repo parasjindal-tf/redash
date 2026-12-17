@@ -65,14 +65,20 @@ export function deleteFolder(folder) {
 }
 
 // Opens the folder picker and moves the given items. Resolves with the destination folder id (null for none).
-export function moveItemsToFolder({ queryIds = [], dashboardIds = [], currentFolderId = null }) {
+export function moveItemsToFolder({ queryIds = [], dashboardIds = [], currentFolderId = null, itemName = null }) {
   return new Promise((resolve) => {
-    SelectFolderDialog.showModal({ selectedFolderId: currentFolderId }).onClose((folderId) =>
+    SelectFolderDialog.showModal({ selectedFolderId: currentFolderId, itemName }).onClose((folderId) =>
       Folder.moveItems({ folder_id: folderId, query_ids: queryIds, dashboard_ids: dashboardIds })
         .then(() => resolve(folderId))
         .catch(showError("Failed to move to folder."))
     );
   });
+}
+
+export function removeItemsFromFolder({ queryIds = [], dashboardIds = [] }) {
+  return Folder.moveItems({ folder_id: null, query_ids: queryIds, dashboard_ids: dashboardIds }).catch(
+    showError("Failed to remove from folder.")
+  );
 }
 
 // "Add to this folder": search existing queries or dashboards and move the picked ones into `folder`.

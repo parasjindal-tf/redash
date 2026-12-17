@@ -72,7 +72,7 @@ What a group can do is set **per group** with permission checkboxes; see [Sectio
 
 **Inheritance.** The `Finance` group can open the `Finance` folder. An admin creates `Finance › Reports` and sets no groups on it, so **the Finance group can open `Reports`**. The admin then creates `Finance › Salaries` and sets only the `HR` group on it. **Only HR can open `Salaries`**, and the Finance group can't.
 
-**Creator.** Priya created a dashboard. An admin moves it into a folder her group can't open. **Priya still sees her dashboard** in the Dashboards list, but she won't see that folder in the folder tree.
+**Creator.** Priya created a dashboard. An admin moves it into a folder her group can't open. **Priya still sees her dashboard** in the Dashboards list, but she won't see that folder on the Folders page.
 
 **Charts on a dashboard.** Ravi can open the `Sales` dashboard. One chart on it comes from a query in `Finance`, which Ravi can't open. **Ravi still sees the chart**, because whatever an admin puts on a dashboard is meant to be seen there. If he clicks through to the query itself, he's blocked.
 
@@ -80,28 +80,42 @@ What a group can do is set **per group** with permission checkboxes; see [Sectio
 
 ### 7.1 Browsing (everyone)
 
-- The **Queries** and **Dashboards** list pages get a **folder tree** in the left sidebar, below the existing menu (All, My, Favorites, Archive) and above Tags.
-- Clicking a folder shows the queries (or dashboards) **directly inside it**, with a breadcrumb above the list, for example `Finance › Reports`. Each part of the breadcrumb is a link.
-- Search, tags, favorites and "My queries" keep working, and only show content you're allowed to see.
-- **Links to folders** look like dashboard links: `/queries/folders/42-reports` and `/dashboards/folders/42-reports`. Only the number is used to find the folder, so renaming it doesn't break links that were already shared.
-- **What the tree shows:** only the folders you can open. If you can open `Finance › Salaries` but not `Finance`, then `Salaries` appears as a top-level folder for you, and the name `Finance` never appears.
-- A folder you can open is shown even if it's empty or holds only the other kind of item.
+- **Folders** is the first item in the main left navigation bar, above Dashboards and Queries. It opens a dedicated **Folders page** that works like a file manager on a laptop.
+- The top of the Folders page (`/folders`) shows **only the top-level folders**. Dashboards and queries that aren't in any folder are still found on the normal Dashboards and Queries pages.
+- Opening a folder shows its **sub-folders first**, then the **dashboards and queries directly inside it**, sorted by name. A path bar at the top, for example `Folders › Finance › Reports`, links back to each level.
+- Two views, with the choice remembered per browser:
+  - **Icons** (default): a grid of large tiles. Folders are yellow folder icons, dashboards and queries have their own icons. Names longer than two lines are cut off, and the full name shows on hover.
+  - **List**: a table with Name, Type, Created By and Updated columns, sortable by name, type and date.
+- A **search box** filters what's shown in the current folder (or the top-level folders) by name.
+- **Links to folders** look like dashboard links: `/folders/42-reports`. Only the number is used to find the folder, so renaming it doesn't break links that were already shared.
+- **Dashboard and query links don't change** when an item is put in a folder or moved (`/dashboards/5-sales`, `/queries/12`), so shared links, embeds and bookmarks keep working. Instead, a dashboard or query page shows a small folder path above its title, such as `Folders › Finance › Reports`, linking to each folder.
+- **What the Folders page shows:** only the folders you can open. If you can open `Finance › Salaries` but not `Finance`, then `Salaries` appears as a top-level folder for you, and the name `Finance` never appears. Opening a folder you can't access shows "This folder doesn't exist, or you don't have access to it."
+- The Queries and Dashboards list pages don't show folders. Search, tags, favorites and "My queries" there keep working as before, and only show content you're allowed to see.
+- A folder you can open is shown even if it's empty.
 
 ### 7.2 Managing folders (admins only)
 
-From the folder tree:
-- **New folder** creates a folder at the top level, or inside the selected folder.
+On the Folders page, a **New Folder** button creates a folder in the place you're looking at (the top level, or inside the open folder). Each folder tile or row has a **⋯** menu:
+- **New Sub-folder** creates a folder inside it.
 - **Rename** changes the name. Two folders in the same parent can't have the same name.
 - **Move** puts a folder, with everything inside it, under another folder or at the top level. A folder can't be moved into itself or one of its own sub-folders.
 - **Delete** is only allowed when the folder has no sub-folders and no active queries or dashboards. Archived items don't count. If the folder holds archived items, they're taken out of the folder, and if one is ever restored it comes back with no folder.
 
 ### 7.3 Moving queries and dashboards (admins only)
 
-Admins can move items from three places. All three use the same **folder picker**, a tree to choose the destination folder that also offers a **"No folder"** option:
+Admins can move items from these places:
 
-1. **While browsing a folder:** an **Add to this folder** button opens a dialog where the admin searches existing queries or dashboards, picks one or more, and moves them in.
-2. **On the Queries and Dashboards lists:** each row has a **Move to folder** action.
-3. **On a query or dashboard page:** a **Move to folder** option in the page's menu.
+1. **Inside a folder on the Folders page:** an **Add** button (Dashboards… / Queries…) opens a dialog where the admin searches existing dashboards or queries, picks one or more, and moves them in. Each dashboard or query tile also has a **⋯** menu with **Move to Folder** and **Remove from Folder**.
+2. **On the Queries and Dashboards lists:** each row has a **Move** button.
+3. **On a query or dashboard page:** a **Move to Folder** option in the page's menu.
+
+Moving opens the **folder picker**:
+- It says which item is being moved, for example "Choose where to move **Sales**".
+- Folders are shown as a tree with folder icons, plus a **No folder** option at the top.
+- The folder the item is in now is tagged **Current**. The chosen folder is clearly highlighted, with a check mark.
+- A **Destination** line under the tree names exactly where the item will go, for example `Finance › Reports`.
+- A search box finds folders by name, and shows each match's full path so folders with the same name can be told apart.
+- **Move** stays disabled until a different folder is chosen.
 
 Regular users never see these controls, and the server also rejects move requests from non-admins.
 
@@ -173,7 +187,7 @@ Users without **View SQL** see charts and result tables, but not the SQL. Hiding
 ## 10. Future ideas (not in this version)
 
 - Managing a folder's groups from the folder itself, not only from the Group page.
-- Drag and drop in the folder tree.
+- Drag and drop on the Folders page.
 - A combined folder page that shows queries and dashboards together.
 - Applying folder rules to alerts.
 - Per-folder access levels, so a group could edit inside one folder and only view another.

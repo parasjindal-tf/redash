@@ -29,6 +29,11 @@ export default function MobileNavbar({ getPopupContainer }) {
           getPopupContainer={getPopupContainer} // so the overlay menu stays with the fixed header when page scrolls
           overlay={
             <Menu mode="vertical" theme="dark" selectable={false} className="mobile-navbar-menu">
+              {(currentUser.hasPermission("list_dashboards") || currentUser.hasPermission("view_query")) && (
+                <Menu.Item key="folders">
+                  <Link href="folders">Folders</Link>
+                </Menu.Item>
+              )}
               {currentUser.hasPermission("list_dashboards") && (
                 <Menu.Item key="dashboards">
                   <Link href="dashboards">Dashboards</Link>

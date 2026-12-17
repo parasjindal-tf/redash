@@ -11,6 +11,7 @@ import settingsMenu from "@/services/settingsMenu";
 import logoUrl from "@/assets/images/redash_icon_small.png";
 
 import DesktopOutlinedIcon from "@ant-design/icons/DesktopOutlined";
+import FolderOutlinedIcon from "@ant-design/icons/FolderOutlined";
 import CodeOutlinedIcon from "@ant-design/icons/CodeOutlined";
 import AlertOutlinedIcon from "@ant-design/icons/AlertOutlined";
 import PlusOutlinedIcon from "@ant-design/icons/PlusOutlined";
@@ -33,6 +34,7 @@ function useNavbarActiveState() {
 
   return useMemo(
     () => ({
+      folders: includes(["Folders.List", "Folders.View"], currentRoute.id),
       dashboards: includes(
         [
           "Dashboards.List",
@@ -82,6 +84,14 @@ export default function DesktopNavbar() {
       </NavbarSection>
 
       <NavbarSection>
+        {(currentUser.hasPermission("list_dashboards") || currentUser.hasPermission("view_query")) && (
+          <Menu.Item key="folders" className={activeState.folders ? "navbar-active-item" : null}>
+            <Link href="folders">
+              <FolderOutlinedIcon aria-label="Folders navigation button" />
+              <span className="desktop-navbar-label">Folders</span>
+            </Link>
+          </Menu.Item>
+        )}
         {currentUser.hasPermission("list_dashboards") && (
           <Menu.Item key="dashboards" className={activeState.dashboards ? "navbar-active-item" : null}>
             <Link href="dashboards">

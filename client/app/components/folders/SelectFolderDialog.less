@@ -1,0 +1,70 @@
+@import (reference, less) "~@/assets/less/ant";
+
+.select-folder-dialog {
+  .select-folder-tree {
+    max-height: 320px;
+    overflow-y: auto;
+    border: 1px solid @border-color-base;
+    border-radius: @border-radius-base;
+    padding: 4px;
+
+    .ant-tree-treenode {
+      width: 100%;
+    }
+
+    .ant-tree-node-content-wrapper {
+      display: flex;
+      align-items: center;
+      padding: 2px 8px;
+
+      .ant-tree-iconEle {
+        color: #f5b939; // folder yellow
+        flex: none;
+      }
+
+      .ant-tree-title {
+        flex: 1;
+        min-width: 0;
+      }
+
+      &.ant-tree-node-selected {
+        background-color: fade(@primary-color, 15%);
+        box-shadow: inset 3px 0 0 @primary-color;
+        font-weight: 500;
+      }
+    }
+  }
+
+  .select-folder-node {
+    display: flex;
+    align-items: center;
+
+    .select-folder-node-title {
+      flex: 1;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .select-folder-node-subtitle {
+      margin-left: 8px;
+      font-weight: normal;
+      color: @text-color-secondary;
+    }
+
+    .select-folder-node-tag {
+      margin: 0 0 0 8px;
+      font-weight: normal;
+    }
+
+    .select-folder-node-check {
+      margin-left: 8px;
+      color: @primary-color;
+    }
+  }
+
+  .select-folder-destination {
+    margin-top: 10px;
+  }
+}

@@ -1,4 +1,4 @@
-import { includes, without } from "lodash";
+import { includes, map, without } from "lodash";
 import React from "react";
 import Alert from "antd/lib/alert";
 import Checkbox from "antd/lib/checkbox";
@@ -164,11 +164,11 @@ const GroupPermissionsPage = wrapSettingsTab(
       new ResourceItemsSource({
         isPlainList: true,
         getResource() {
-          return () => Promise.resolve(GROUP_PERMISSIONS);
+          // Keep the list in the order it's defined in (the sorter needs a field to sort by).
+          return () => Promise.resolve(map(GROUP_PERMISSIONS, (permission, position) => ({ ...permission, position })));
         },
       }),
-    // Keep the list in the order it's defined in.
-    () => new StateStorage({ orderByField: null, itemsPerPage: GROUP_PERMISSIONS.length })
+    () => new StateStorage({ orderByField: "position", itemsPerPage: GROUP_PERMISSIONS.length })
   )
 );
 

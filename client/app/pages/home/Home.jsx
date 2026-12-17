@@ -14,6 +14,7 @@ import recordEvent from "@/services/recordEvent";
 import { messages } from "@/services/auth";
 import notification from "@/services/notification";
 import routes from "@/services/routes";
+import { renderForAdminsOrFolders } from "@/pages/folders/FoldersPage";
 
 import { DashboardAndQueryFavoritesList } from "./components/FavoritesList";
 
@@ -101,6 +102,6 @@ routes.register(
   routeWithUserSession({
     path: "/",
     title: "Redash",
-    render: (pageProps) => <Home {...pageProps} />,
+    render: renderForAdminsOrFolders((pageProps) => <Home {...pageProps} />),
   })
 );

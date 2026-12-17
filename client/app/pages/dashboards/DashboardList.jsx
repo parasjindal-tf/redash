@@ -21,6 +21,7 @@ import Layout from "@/components/layouts/ContentWithSidebar";
 import { Dashboard } from "@/services/dashboard";
 import { currentUser } from "@/services/auth";
 import routes from "@/services/routes";
+import { renderForAdminsOrFolders } from "@/pages/folders/FoldersPage";
 
 import DashboardListEmptyState from "./components/DashboardListEmptyState";
 
@@ -207,7 +208,7 @@ routes.register(
   routeWithUserSession({
     path: "/dashboards",
     title: "Dashboards",
-    render: (pageProps) => <DashboardListPage {...pageProps} currentPage="all" />,
+    render: renderForAdminsOrFolders((pageProps) => <DashboardListPage {...pageProps} currentPage="all" />),
   })
 );
 routes.register(
@@ -215,7 +216,9 @@ routes.register(
   routeWithUserSession({
     path: "/dashboards/favorites",
     title: "Favorite Dashboards",
-    render: (pageProps) => <DashboardListPage {...pageProps} currentPage="favorites" orderByField="starred_at" />,
+    render: renderForAdminsOrFolders((pageProps) => (
+      <DashboardListPage {...pageProps} currentPage="favorites" orderByField="starred_at" />
+    )),
   })
 );
 routes.register(
@@ -223,6 +226,6 @@ routes.register(
   routeWithUserSession({
     path: "/dashboards/my",
     title: "My Dashboards",
-    render: (pageProps) => <DashboardListPage {...pageProps} currentPage="my" />,
+    render: renderForAdminsOrFolders((pageProps) => <DashboardListPage {...pageProps} currentPage="my" />),
   })
 );

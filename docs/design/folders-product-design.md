@@ -81,6 +81,7 @@ What a group can do is set **per group** with permission checkboxes; see [Sectio
 ### 7.1 Browsing (everyone)
 
 - **Folders** is the first item in the main left navigation bar, above Dashboards and Queries. It opens a dedicated **Folders page** that works like a file manager on a laptop.
+- **Non-admins browse only through Folders.** They don't see the **Dashboards** and **Queries** items in the navigation bar, and their Home page (after login, or when clicking the logo) is the Folders page. If they type a Dashboards or Queries list address (`/dashboards`, `/queries`, and their My / Favorites / Archived pages), they're shown the Folders page instead. They can still open a single dashboard or query from a folder or a shared link. Admins keep the Dashboards and Queries items and the usual Home page.
 - The top of the Folders page (`/folders`) shows **only the top-level folders**. Dashboards and queries that aren't in any folder are still found on the normal Dashboards and Queries pages.
 - Opening a folder shows its **sub-folders first**, then the **dashboards and queries directly inside it**, sorted by name. A path bar at the top, for example `Folders › Finance › Reports`, links back to each level.
 - Two views, with the choice remembered per browser:

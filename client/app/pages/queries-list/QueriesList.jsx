@@ -25,6 +25,7 @@ import { Query } from "@/services/query";
 import { clientConfig, currentUser } from "@/services/auth";
 import location from "@/services/location";
 import routes from "@/services/routes";
+import { renderForAdminsOrFolders } from "@/pages/folders/FoldersPage";
 
 import QueriesListEmptyState from "./QueriesListEmptyState";
 
@@ -242,7 +243,7 @@ routes.register(
   routeWithUserSession({
     path: "/queries",
     title: "Queries",
-    render: (pageProps) => <QueriesListPage {...pageProps} currentPage="all" />,
+    render: renderForAdminsOrFolders((pageProps) => <QueriesListPage {...pageProps} currentPage="all" />),
   })
 );
 routes.register(
@@ -250,7 +251,9 @@ routes.register(
   routeWithUserSession({
     path: "/queries/favorites",
     title: "Favorite Queries",
-    render: (pageProps) => <QueriesListPage {...pageProps} currentPage="favorites" orderByField="starred_at" />,
+    render: renderForAdminsOrFolders((pageProps) => (
+      <QueriesListPage {...pageProps} currentPage="favorites" orderByField="starred_at" />
+    )),
   })
 );
 routes.register(
@@ -258,7 +261,7 @@ routes.register(
   routeWithUserSession({
     path: "/queries/archive",
     title: "Archived Queries",
-    render: (pageProps) => <QueriesListPage {...pageProps} currentPage="archive" />,
+    render: renderForAdminsOrFolders((pageProps) => <QueriesListPage {...pageProps} currentPage="archive" />),
   })
 );
 routes.register(
@@ -266,6 +269,6 @@ routes.register(
   routeWithUserSession({
     path: "/queries/my",
     title: "My Queries",
-    render: (pageProps) => <QueriesListPage {...pageProps} currentPage="my" />,
+    render: renderForAdminsOrFolders((pageProps) => <QueriesListPage {...pageProps} currentPage="my" />),
   })
 );

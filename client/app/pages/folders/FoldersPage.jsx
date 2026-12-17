@@ -11,6 +11,7 @@ import DownOutlinedIcon from "@ant-design/icons/DownOutlined";
 import UnorderedListOutlinedIcon from "@ant-design/icons/UnorderedListOutlined";
 
 import routeWithUserSession from "@/components/ApplicationArea/routeWithUserSession";
+import navigateTo from "@/components/ApplicationArea/navigateTo";
 import BigMessage from "@/components/BigMessage";
 import Link from "@/components/Link";
 import PageHeader from "@/components/PageHeader";
@@ -286,6 +287,21 @@ FoldersPage.propTypes = {
 FoldersPage.defaultProps = {
   folderId: null,
 };
+
+// Non-admins browse only through Folders: pages they don't use show the top-level Folders page instead,
+// and the URL is switched to /folders without reloading (so the Back button doesn't bounce them back here).
+function FoldersHome() {
+  useEffect(() => {
+    document.title = "Folders";
+    navigateTo("folders", true);
+  }, []);
+  return <FoldersPage />;
+}
+
+// Wraps a route's `render` so that only admins get the page; everyone else gets the Folders page.
+export function renderForAdminsOrFolders(render) {
+  return (pageProps) => (currentUser.isAdmin ? render(pageProps) : <FoldersHome />);
+}
 
 routes.register(
   "Folders.List",

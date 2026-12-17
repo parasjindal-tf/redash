@@ -13,7 +13,7 @@ import EditInPlace from "@/components/EditInPlace";
 import PlainButton from "@/components/PlainButton";
 import { DashboardTagsControl } from "@/components/tags-control/TagsControl";
 import getTags from "@/services/getTags";
-import { clientConfig } from "@/services/auth";
+import { clientConfig, currentUser } from "@/services/auth";
 import { policy } from "@/services/policy";
 import recordEvent from "@/services/recordEvent";
 import { durationHumanize } from "@/lib/utils";
@@ -118,6 +118,7 @@ function DashboardMoreOptionsButton({ dashboardConfiguration }) {
     togglePublished,
     archiveDashboard,
     managePermissions,
+    moveToFolder,
     gridDisabled,
     isDashboardOwnerOrAdmin,
     isDuplicating,
@@ -151,6 +152,11 @@ function DashboardMoreOptionsButton({ dashboardConfiguration }) {
                 Fork <i className="fa fa-external-link m-l-5" aria-hidden="true" />
                 <span className="sr-only">(opens in a new tab)</span>
               </PlainButton>
+            </Menu.Item>
+          )}
+          {currentUser.isAdmin && (
+            <Menu.Item>
+              <PlainButton onClick={moveToFolder}>Move to Folder</PlainButton>
             </Menu.Item>
           )}
           {clientConfig.showPermissionsControl && isDashboardOwnerOrAdmin && (

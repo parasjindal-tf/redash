@@ -331,3 +331,14 @@ class Factory:
         args = {"user": self.user, "org": self.org}
         args.update(kwargs)
         return query_snippet_factory.create(**args)
+
+    def create_folder(self, **kwargs):
+        args = {"name": "Folder", "parent": None, "org": self.org, "user": self.user}
+        args.update(kwargs)
+        groups = args.pop("groups", [])
+
+        folder = redash.models.Folder.create(**args)
+        for group in groups:
+            folder.add_group(group)
+        db.session.commit()
+        return folder

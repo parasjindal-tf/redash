@@ -44,9 +44,16 @@ from redash.handlers.favorites import (
     DashboardFavoriteResource,
     QueryFavoriteResource,
 )
+from redash.handlers.folders import (
+    FolderItemsResource,
+    FolderListResource,
+    FolderResource,
+)
 from redash.handlers.groups import (
     GroupDataSourceListResource,
     GroupDataSourceResource,
+    GroupFolderListResource,
+    GroupFolderResource,
     GroupListResource,
     GroupMemberListResource,
     GroupMemberResource,
@@ -180,6 +187,16 @@ api.add_org_resource(
     "/api/groups/<group_id>/data_sources/<data_source_id>",
     endpoint="group_data_source",
 )
+api.add_org_resource(GroupFolderListResource, "/api/groups/<group_id>/folders", endpoint="group_folders")
+api.add_org_resource(
+    GroupFolderResource,
+    "/api/groups/<group_id>/folders/<folder_id>",
+    endpoint="group_folder",
+)
+
+api.add_org_resource(FolderListResource, "/api/folders", endpoint="folders")
+api.add_org_resource(FolderItemsResource, "/api/folders/items", endpoint="folder_items")
+api.add_org_resource(FolderResource, "/api/folders/<folder_id>", endpoint="folder")
 
 api.add_org_resource(EventsResource, "/api/events", endpoint="events")
 

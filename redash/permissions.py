@@ -1,5 +1,6 @@
 import functools
 
+from flask import has_request_context
 from flask_login import current_user
 from flask_restful import abort
 from funcy import flatten
@@ -52,6 +53,20 @@ def has_access_to_groups(obj, user, need_view_only):
 def require_access(obj, user, need_view_only):
     if not has_access(obj, user, need_view_only):
         abort(403)
+
+
+def can_view_query_text():
+    """Users without view_source see results and charts, but not the SQL behind them."""
+    if not has_request_context() or not current_user.is_authenticated or current_user.is_api_user():
+        return True
+    return current_user.has_permission("view_source")
+
+
+def require_folder_access(obj, user):
+    """A query or dashboard inside a folder is visible to the folder's groups, its creator and admins."""
+    if obj.folder is None or user.is_api_user() or obj.user_id == user.id:
+        return
+    require_access(obj.folder, user, view_only)
 
 
 class require_permissions:

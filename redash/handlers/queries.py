@@ -10,6 +10,7 @@ from redash import models, settings
 from redash.authentication.org_resolving import current_org
 from redash.handlers.base import (
     BaseResource,
+    filter_by_folder,
     filter_by_tags,
     get_object_or_404,
     org_scoped_rule,
@@ -24,6 +25,7 @@ from redash.permissions import (
     not_view_only,
     require_access,
     require_admin_or_owner,
+    require_folder_access,
     require_object_modify_permission,
     require_permission,
     view_only,
@@ -146,6 +148,7 @@ class BaseQueryListResource(BaseResource):
         queries = self.get_queries(search_term)
 
         results = filter_by_tags(queries, models.Query.tags)
+        results = filter_by_folder(results, models.Query.folder_id)
 
         # order results according to passed order parameter,
         # special-casing search queries where the database
@@ -170,6 +173,11 @@ class BaseQueryListResource(BaseResource):
             self.record_event({"action": "list", "object_type": "query"})
 
         return response
+
+
+def require_schedule_permission(user):
+    if not user.has_permission("schedule_query"):
+        abort(403, message="You don't have permission to schedule queries.")
 
 
 def require_access_to_dropdown_queries(user, query_def):
@@ -236,8 +244,12 @@ class QueryListResource(BaseQueryListResource):
             "visualizations",
             "latest_query_data",
             "last_modified_by",
+            "folder_id",
         ]:
             query_def.pop(field, None)
+
+        if query_def.get("schedule"):
+            require_schedule_permission(self.current_user)
 
         query_def["query_text"] = query_def.pop("query")
         query_def["user"] = self.current_user
@@ -348,8 +360,12 @@ class QueryResource(BaseResource):
             "user",
             "last_modified_by",
             "org",
+            "folder_id",
         ]:
             query_def.pop(field, None)
+
+        if "schedule" in query_def and query_def["schedule"] != query.schedule:
+            require_schedule_permission(self.current_user)
 
         if "query" in query_def:
             query_def["query_text"] = query_def.pop("query")
@@ -390,6 +406,7 @@ class QueryResource(BaseResource):
         """
         q = get_object_or_404(models.Query.get_by_id_and_org, query_id, self.current_org)
         require_access(q, self.current_user, view_only)
+        require_folder_access(q, self.current_user)
 
         result = QuerySerializer(q, with_visualizations=True).serialize()
         result["can_edit"] = can_modify(q, self.current_user)
@@ -403,6 +420,7 @@ class QueryResource(BaseResource):
         return result
 
     # TODO: move to resource of its own? (POST /queries/{id}/archive)
+    @require_permission("edit_query")
     def delete(self, query_id):
         """
         Archives a query.

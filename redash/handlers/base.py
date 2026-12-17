@@ -118,6 +118,14 @@ def filter_by_tags(result_set, column):
     return result_set
 
 
+def filter_by_folder(result_set, column):
+    """Keep only items directly inside the folder given in the "folder" request parameter."""
+    folder_id = request.args.get("folder", type=int)
+    if folder_id:
+        result_set = result_set.filter(column == folder_id)
+    return result_set
+
+
 def order_results(results, default_order, allowed_orders, fallback=True):
     """
     Orders the given results with the sort order as requested in the

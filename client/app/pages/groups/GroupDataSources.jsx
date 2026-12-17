@@ -51,6 +51,18 @@ class GroupDataSources extends React.Component {
       title: "Data Sources",
       isAvailable: () => currentUser.isAdmin,
     },
+    {
+      key: "folders",
+      href: `groups/${this.groupId}/folders`,
+      title: "Folders",
+      isAvailable: () => currentUser.isAdmin,
+    },
+    {
+      key: "permissions",
+      href: `groups/${this.groupId}/permissions`,
+      title: "Permissions",
+      isAvailable: () => currentUser.isAdmin,
+    },
   ];
 
   listColumns = [

@@ -25,6 +25,8 @@ export default function DashboardListEmptyState({ page, searchTerm, selectedTags
   switch (page) {
     case "favorites":
       return <BigMessage message="Mark dashboards as Favorite to list them here." icon="fa-star" />;
+    case "folder":
+      return <BigMessage message="There are no dashboards in this folder." icon="fa-folder-open-o" />;
     case "my":
       const my_msg = currentUser.hasPermission("create_dashboard") ? (
         <span>

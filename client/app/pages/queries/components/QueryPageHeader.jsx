@@ -11,7 +11,7 @@ import EditInPlace from "@/components/EditInPlace";
 import FavoritesControl from "@/components/FavoritesControl";
 import { QueryTagsControl } from "@/components/tags-control/TagsControl";
 import getTags from "@/services/getTags";
-import { clientConfig } from "@/services/auth";
+import { clientConfig, currentUser } from "@/services/auth";
 import useQueryFlags from "../hooks/useQueryFlags";
 import useArchiveQuery from "../hooks/useArchiveQuery";
 import usePublishQuery from "../hooks/usePublishQuery";
@@ -21,6 +21,7 @@ import useRenameQuery from "../hooks/useRenameQuery";
 import useDuplicateQuery from "../hooks/useDuplicateQuery";
 import useApiKeyDialog from "../hooks/useApiKeyDialog";
 import usePermissionsEditorDialog from "../hooks/usePermissionsEditorDialog";
+import useMoveQueryToFolder from "../hooks/useMoveQueryToFolder";
 
 import "./QueryPageHeader.less";
 
@@ -81,6 +82,7 @@ export default function QueryPageHeader({
   const [isDuplicating, duplicateQuery] = useDuplicateQuery(query);
   const openApiKeyDialog = useApiKeyDialog(query, onChange);
   const openPermissionsEditorDialog = usePermissionsEditorDialog(query);
+  const moveQueryToFolder = useMoveQueryToFolder(query, onChange);
 
   const moreActionsMenu = useMemo(
     () =>
@@ -102,6 +104,11 @@ export default function QueryPageHeader({
             isAvailable: !queryFlags.isNew && queryFlags.canEdit && !queryFlags.isArchived,
             title: "Archive",
             onClick: archiveQuery,
+          },
+          moveToFolder: {
+            isAvailable: !queryFlags.isNew && !queryFlags.isArchived && currentUser.isAdmin,
+            title: "Move to Folder",
+            onClick: moveQueryToFolder,
           },
           managePermissions: {
             isAvailable:
@@ -139,6 +146,7 @@ export default function QueryPageHeader({
       duplicateQuery,
       archiveQuery,
       openPermissionsEditorDialog,
+      moveQueryToFolder,
       isDesktop,
       publishQuery,
       unpublishQuery,

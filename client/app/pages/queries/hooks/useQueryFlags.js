@@ -19,7 +19,8 @@ export default function useQueryFlags(query, dataSource = null) {
       canEdit: currentUser.hasPermission("edit_query") && policy.canEdit(query),
       canViewSource: currentUser.hasPermission("view_source"),
       canExecute:
-        !isEmpty(query.query) &&
+        // The server leaves the SQL out for users without view_source; they can still refresh saved queries.
+        (query.query === undefined || !isEmpty(query.query)) &&
         policy.canRun(query) &&
         (query.is_safe || (currentUser.hasPermission("execute_query") && !dataSource.view_only)),
       canFork: currentUser.hasPermission("edit_query") && !dataSource.view_only,

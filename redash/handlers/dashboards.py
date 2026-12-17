@@ -6,6 +6,7 @@ from sqlalchemy.orm.exc import StaleDataError
 from redash import models
 from redash.handlers.base import (
     BaseResource,
+    filter_by_folder,
     filter_by_tags,
     get_object_or_404,
     paginate,
@@ -15,6 +16,7 @@ from redash.permissions import (
     can_modify,
     require_access,
     require_admin_or_owner,
+    require_folder_access,
     require_object_modify_permission,
     require_permission,
     view_only,
@@ -62,6 +64,7 @@ class DashboardListResource(BaseResource):
             results = models.Dashboard.all(self.current_org, self.current_user.group_ids, self.current_user.id)
 
         results = filter_by_tags(results, models.Dashboard.tags)
+        results = filter_by_folder(results, models.Dashboard.folder_id)
 
         # order results according to passed order parameter,
         # special-casing search queries where the database
@@ -182,6 +185,7 @@ class DashboardResource(BaseResource):
             fn = models.Dashboard.get_by_id_and_org
 
         dashboard = get_object_or_404(fn, dashboard_id, self.current_org)
+        require_folder_access(dashboard, self.current_user)
         response = DashboardSerializer(dashboard, with_widgets=True, user=self.current_user).serialize()
 
         api_key = models.ApiKey.get_by_object(dashboard)
@@ -298,6 +302,7 @@ class PublicDashboardResource(BaseResource):
 
 
 class DashboardShareResource(BaseResource):
+    @require_permission("edit_dashboard")
     def post(self, dashboard_id):
         """
         Allow anonymous access to a dashboard.
@@ -329,6 +334,7 @@ class DashboardShareResource(BaseResource):
 
         return {"public_url": public_url, "api_key": api_key.api_key}
 
+    @require_permission("edit_dashboard")
     def delete(self, dashboard_id):
         """
         Disable anonymous access to a dashboard.

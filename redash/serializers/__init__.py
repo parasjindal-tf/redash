@@ -11,7 +11,7 @@ from rq.timeouts import JobTimeoutException
 
 from redash import models
 from redash.models.parameterized_query import ParameterizedQuery
-from redash.permissions import has_access, view_only
+from redash.permissions import can_view_query_text, has_access, view_only
 from redash.serializers.query_result import (
     serialize_query_result,
     serialize_query_result_to_dsv,
@@ -73,6 +73,7 @@ class QuerySerializer(Serializer):
     def __init__(self, object_or_list, **kwargs):
         self.object_or_list = object_or_list
         self.options = kwargs
+        self.options.setdefault("with_query_text", can_view_query_text())
 
     def serialize(self):
         if isinstance(self.object_or_list, models.Query):
@@ -105,6 +106,7 @@ def serialize_query(
     with_visualizations=False,
     with_user=True,
     with_last_modified_by=True,
+    with_query_text=None,
 ):
     d = {
         "id": query.id,
@@ -124,7 +126,14 @@ def serialize_query(
         "version": query.version,
         "tags": query.tags or [],
         "is_safe": query.parameterized.is_safe,
+        "folder_id": query.folder_id,
     }
+
+    if with_query_text is None:
+        with_query_text = can_view_query_text()
+    if not with_query_text:
+        # Leave the key out (not empty) so the client falls back to the saved parameter list.
+        d.pop("query")
 
     if with_user:
         d["user"] = query.user.to_dict()
@@ -255,6 +264,7 @@ def serialize_dashboard(obj, with_widgets=False, user=None, with_favorite_state=
         "updated_at": obj.updated_at,
         "created_at": obj.created_at,
         "version": obj.version,
+        "folder_id": obj.folder_id,
     }
 
     return d

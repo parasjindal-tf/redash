@@ -7,7 +7,7 @@ from redash.handlers.base import (
     get_object_or_404,
     require_fields,
 )
-from redash.permissions import require_admin_or_owner
+from redash.permissions import require_admin_or_owner, require_permission
 
 
 class QuerySnippetResource(BaseResource):
@@ -46,6 +46,7 @@ class QuerySnippetResource(BaseResource):
 
 
 class QuerySnippetListResource(BaseResource):
+    @require_permission("create_snippet")
     def post(self):
         req = request.get_json(True)
         require_fields(req, ("trigger", "description", "snippet"))

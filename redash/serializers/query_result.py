@@ -6,6 +6,7 @@ from dateutil.parser import isoparse as parse_date
 from funcy import project, rpartial
 
 from redash.authentication.org_resolving import current_org
+from redash.permissions import can_view_query_text
 from redash.query_runner import TYPE_BOOLEAN, TYPE_DATE, TYPE_DATETIME
 
 
@@ -85,7 +86,10 @@ def serialize_query_result(query_result, is_api_user):
         publicly_needed_keys = ["data", "retrieved_at"]
         return project(query_result.to_dict(), publicly_needed_keys)
     else:
-        return query_result.to_dict()
+        d = query_result.to_dict()
+        if not can_view_query_text():
+            d.pop("query")
+        return d
 
 
 def serialize_query_result_to_dsv(query_result, delimiter, column_names=None):

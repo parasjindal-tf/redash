@@ -10,6 +10,7 @@ import { QueryResultError } from "@/services/query";
 import AddWidgetDialog from "@/components/dashboards/AddWidgetDialog";
 import TextboxDialog from "@/components/dashboards/TextboxDialog";
 import PermissionsEditorDialog from "@/components/PermissionsEditorDialog";
+import { moveItemsToFolder } from "@/components/folders/folderActions";
 import { editableMappingsToParameterMappings, synchronizeWidgetTitles } from "@/components/ParameterMappingInput";
 import ShareDashboardDialog from "../components/ShareDashboardDialog";
 import useFullscreenHandler from "../../../lib/hooks/useFullscreenHandler";
@@ -65,6 +66,12 @@ function useDashboard(dashboardData) {
       author: dashboard.user,
     });
   }, [dashboard]);
+
+  const moveToFolder = useCallback(() => {
+    moveItemsToFolder({ dashboardIds: [dashboard.id], currentFolderId: dashboard.folder_id }).then((folderId) =>
+      setDashboard((currentDashboard) => extend({}, currentDashboard, { folder_id: folderId }))
+    );
+  }, [dashboard.id, dashboard.folder_id]);
 
   const updateDashboard = useCallback(
     (data, includeVersion = true) => {
@@ -267,6 +274,7 @@ function useDashboard(dashboardData) {
     showAddTextboxDialog,
     showAddWidgetDialog,
     managePermissions,
+    moveToFolder,
     isDuplicating,
     duplicateDashboard,
   };

@@ -421,18 +421,14 @@ Part of the same Alembic migration (section 7):
 
 ## 7. Migration
 
-Two Alembic files in `migrations/versions/`, generated with the repo's usual migration command:
+One Alembic file, `migrations/versions/9e4a7c2d1f63_add_folders.py`, with `down_revision = "db0aca1ebd32"`. Its columns match the models exactly (checked against the schema the models create).
 
-1. **`1680b055e35b_add_folders.py`** (exists, already applied on dev): creates `folders` and `folder_groups`, adds a `folder_id` column to `queries` and `dashboards`, and applies the group permission update from 6.3.
-2. **New migration**, `down_revision = "1680b055e35b"`:
-   - `upgrade()`: create `dashboard_folders` and `query_folders` with their unique constraints and `folder_id` indexes. Copy every non-null `folder_id` into them (`INSERT INTO dashboard_folders (dashboard_id, folder_id, created_at) SELECT id, folder_id, now() FROM dashboards WHERE folder_id IS NOT NULL`, and the same for queries). Then drop the `folder_id` columns and their indexes.
-   - `downgrade()`: add the columns back, copy one folder per item back (the lowest `folder_id`, since a column holds only one), then drop the link tables.
+- `upgrade()`:
+  1. Create `folders` with its index, then `folder_groups` with its unique constraint, then `dashboard_folders` and `query_folders` with their unique constraints and `folder_id` indexes.
+  2. Apply the group permission update from 6.3.
+- `downgrade()`: undo these in reverse order.
 
-Alembic runs them in order, so the same files work on both databases:
-- **Dev** is already at `1680b055e35b`, so only the new migration runs, and it copies the items already in folders.
-- **Prod** runs both. The first creates the tables and an empty `folder_id` column, and the second finds nothing to copy and drops the column.
-
-Existing content isn't changed: on prod no query or dashboard starts in a folder.
+Existing content isn't changed: no query or dashboard starts in a folder.
 
 ## 8. Frontend (`client/app`)
 

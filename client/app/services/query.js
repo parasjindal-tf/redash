@@ -145,11 +145,8 @@ export class Query {
   }
 
   getUrl(source, hash) {
-    let url = `queries/${this.id}`;
-
-    if (source) {
-      url += "/source";
-    }
+    // The query editor is admin-only, so its URL has no share form.
+    let url = source ? `queries/${this.id}/source` : urlForQuery(this);
 
     let params = {};
     if (this.getParameters().isRequired()) {
@@ -369,6 +366,11 @@ export class QueryResultError {
   }
 }
 
+// Admins open queries at queries/<id>; everyone else at share-query/<id>.
+export function urlForQuery({ id }) {
+  return `${currentUser.isAdmin ? "queries" : "share-query"}/${id}`;
+}
+
 const getQuery = (query) => new Query(query);
 const saveOrCreateUrl = (data) => (data.id ? `api/queries/${data.id}` : "api/queries");
 const mapResults = (data) => ({ ...data, results: map(data.results, getQuery) });
@@ -376,6 +378,8 @@ const mapResults = (data) => ({ ...data, results: map(data.results, getQuery) })
 const QueryService = {
   query: (params) => axios.get("api/queries", { params }).then(mapResults),
   get: (data) => axios.get(`api/queries/${data.id}`, data).then(getQuery),
+  // For users who aren't admins. folderId is the folder they opened the query from, if any.
+  view: ({ id, folderId }) => axios.post(`api/queries/${id}/view`, { folder_id: folderId || null }).then(getQuery),
   save: (data) => axios.post(saveOrCreateUrl(data), data).then(getQuery),
   delete: (data) => axios.delete(`api/queries/${data.id}`),
   recent: (params) => axios.get(`api/queries/recent`, { params }).then((data) => map(data, getQuery)),

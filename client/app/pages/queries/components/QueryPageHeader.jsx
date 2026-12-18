@@ -22,7 +22,7 @@ import useRenameQuery from "../hooks/useRenameQuery";
 import useDuplicateQuery from "../hooks/useDuplicateQuery";
 import useApiKeyDialog from "../hooks/useApiKeyDialog";
 import usePermissionsEditorDialog from "../hooks/usePermissionsEditorDialog";
-import useMoveQueryToFolder from "../hooks/useMoveQueryToFolder";
+import useManageQueryFolders from "../hooks/useManageQueryFolders";
 
 import "./QueryPageHeader.less";
 
@@ -83,7 +83,7 @@ export default function QueryPageHeader({
   const [isDuplicating, duplicateQuery] = useDuplicateQuery(query);
   const openApiKeyDialog = useApiKeyDialog(query, onChange);
   const openPermissionsEditorDialog = usePermissionsEditorDialog(query);
-  const moveQueryToFolder = useMoveQueryToFolder(query, onChange);
+  const manageQueryFolders = useManageQueryFolders(query, onChange);
 
   const moreActionsMenu = useMemo(
     () =>
@@ -106,10 +106,10 @@ export default function QueryPageHeader({
             title: "Archive",
             onClick: archiveQuery,
           },
-          moveToFolder: {
+          manageFolders: {
             isAvailable: !queryFlags.isNew && !queryFlags.isArchived && currentUser.isAdmin,
-            title: "Move to Folder",
-            onClick: moveQueryToFolder,
+            title: "Manage Folders",
+            onClick: manageQueryFolders,
           },
           managePermissions: {
             isAvailable:
@@ -148,7 +148,7 @@ export default function QueryPageHeader({
       duplicateQuery,
       archiveQuery,
       openPermissionsEditorDialog,
-      moveQueryToFolder,
+      manageQueryFolders,
       isDesktop,
       publishQuery,
       unpublishQuery,
@@ -159,7 +159,7 @@ export default function QueryPageHeader({
   return (
     <div className="query-page-header">
       <div className="title-with-tags">
-        {!queryFlags.isNew && <ItemFolderBreadcrumb folderId={query.folder_id} />}
+        {!queryFlags.isNew && <ItemFolderBreadcrumb folderIds={query.folder_ids} />}
         <div className="page-title">
           <div className="d-flex align-items-center">
             {!queryFlags.isNew && <FavoritesControl item={query} />}

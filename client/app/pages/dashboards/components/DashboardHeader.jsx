@@ -34,7 +34,7 @@ function DashboardPageTitle({ dashboardConfiguration }) {
   const { dashboard, canEditDashboard, updateDashboard, editingLayout } = dashboardConfiguration;
   return (
     <div className="title-with-tags">
-      <ItemFolderBreadcrumb folderId={dashboard.folder_id} />
+      <ItemFolderBreadcrumb folderIds={dashboard.folder_ids} />
       <div className="page-title">
         <FavoritesControl item={dashboard} />
         <h3>
@@ -120,7 +120,7 @@ function DashboardMoreOptionsButton({ dashboardConfiguration }) {
     togglePublished,
     archiveDashboard,
     managePermissions,
-    moveToFolder,
+    manageFolders,
     gridDisabled,
     isDashboardOwnerOrAdmin,
     isDuplicating,
@@ -158,7 +158,7 @@ function DashboardMoreOptionsButton({ dashboardConfiguration }) {
           )}
           {currentUser.isAdmin && (
             <Menu.Item>
-              <PlainButton onClick={moveToFolder}>Move to Folder</PlainButton>
+              <PlainButton onClick={manageFolders}>Manage Folders</PlainButton>
             </Menu.Item>
           )}
           {clientConfig.showPermissionsControl && isDashboardOwnerOrAdmin && (

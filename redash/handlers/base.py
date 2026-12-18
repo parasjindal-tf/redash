@@ -10,7 +10,7 @@ from sqlalchemy.orm.exc import NoResultFound
 
 from redash import settings
 from redash.authentication import current_org
-from redash.models import db
+from redash.models import Folder, db
 from redash.tasks import record_event as record_event_task
 from redash.utils import json_dumps
 from redash.utils.query_order import sort_query
@@ -118,12 +118,21 @@ def filter_by_tags(result_set, column):
     return result_set
 
 
-def filter_by_folder(result_set, column):
+def filter_by_folder(result_set, model):
     """Keep only items directly inside the folder given in the "folder" request parameter."""
     folder_id = request.args.get("folder", type=int)
     if folder_id:
-        result_set = result_set.filter(column == folder_id)
+        result_set = result_set.filter(Folder.in_folder_filter(model, folder_id))
     return result_set
+
+
+def opened_from_folder_id():
+    """The "folder_id" a page sends when the user opened a query or dashboard from a folder, or None."""
+    folder_id = (request.get_json(silent=True) or {}).get("folder_id")
+    try:
+        return int(folder_id) if folder_id is not None else None
+    except (TypeError, ValueError):
+        return None
 
 
 def order_results(results, default_order, allowed_orders, fallback=True):

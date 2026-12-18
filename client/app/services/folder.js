@@ -31,8 +31,15 @@ const Folder = {
   create: (data) => axios.post("api/folders", data),
   save: (data) => axios.post(`api/folders/${data.id}`, data),
   delete: ({ id }) => axios.delete(`api/folders/${id}`),
-  // folder_id null takes the items out of any folder.
-  moveItems: (data) => axios.post("api/folders/items", data),
+  // Adds queries and dashboards to a folder; they stay in their other folders.
+  addItems: ({ id, queryIds = [], dashboardIds = [] }) =>
+    axios.post(`api/folders/${id}/items`, { query_ids: queryIds, dashboard_ids: dashboardIds }),
+  // Removes queries and dashboards from this folder only.
+  removeItems: ({ id, queryIds = [], dashboardIds = [] }) =>
+    axios.delete(`api/folders/${id}/items`, { data: { query_ids: queryIds, dashboard_ids: dashboardIds } }),
+  // Puts a query or dashboard in exactly these folders. itemType is "queries" or "dashboards".
+  setItemFolders: ({ itemType, id, folderIds }) =>
+    axios.post(`api/${itemType}/${id}/folders`, { folder_ids: folderIds }),
 };
 
 export default Folder;

@@ -36,17 +36,19 @@ function downloadPreprocessedData(widget, fileType) {
   const queryResult = widget.getQueryResult();
   const fileName = widget.visualization.name || widget.getQuery().name || "data";
 
-  return fetchReferencedQueries(referencedQueries).then(({ results }) => {
-    const data = runPreprocessor(
-      { columns: queryResult.getColumns(), rows: queryResult.getData() },
-      preProcessorCode,
-      results
-    );
-    const columns = getDownloadColumns(widget.visualization, data.columns);
-    if (fileType === "csv") downloadFilteredCsv(columns, data.rows, fileName);
-    else if (fileType === "tsv") downloadFilteredTsv(columns, data.rows, fileName);
-    else if (fileType === "xlsx") downloadFilteredExcel(columns, data.rows, fileName);
-  });
+  return fetchReferencedQueries(referencedQueries, widget.visualization.referenced_pre_processors).then(
+    ({ results }) => {
+      const data = runPreprocessor(
+        { columns: queryResult.getColumns(), rows: queryResult.getData() },
+        preProcessorCode,
+        results
+      );
+      const columns = getDownloadColumns(widget.visualization, data.columns);
+      if (fileType === "csv") downloadFilteredCsv(columns, data.rows, fileName);
+      else if (fileType === "tsv") downloadFilteredTsv(columns, data.rows, fileName);
+      else if (fileType === "xlsx") downloadFilteredExcel(columns, data.rows, fileName);
+    }
+  );
 }
 
 function visualizationWidgetMenuOptions({ widget, canEditDashboard, onParametersEdit }) {

@@ -13,6 +13,7 @@ from redash.handlers.base import (
     filter_by_folder,
     filter_by_tags,
     get_object_or_404,
+    opened_from_folder_id,
     org_scoped_rule,
     paginate,
     routes,
@@ -148,7 +149,7 @@ class BaseQueryListResource(BaseResource):
         queries = self.get_queries(search_term)
 
         results = filter_by_tags(queries, models.Query.tags)
-        results = filter_by_folder(results, models.Query.folder_id)
+        results = filter_by_folder(results, models.Query)
 
         # order results according to passed order parameter,
         # special-casing search queries where the database
@@ -244,7 +245,7 @@ class QueryListResource(BaseQueryListResource):
             "visualizations",
             "latest_query_data",
             "last_modified_by",
-            "folder_id",
+            "folder_ids",
         ]:
             query_def.pop(field, None)
 
@@ -329,6 +330,37 @@ class MyQueriesResource(BaseResource):
         )
 
 
+def view_query(resource, query):
+    """Response for opening a query, shared by the admin GET and the POST everyone else uses."""
+    result = QuerySerializer(query, with_visualizations=True).serialize()
+    result["can_edit"] = can_modify(query, resource.current_user)
+
+    if resource.current_user.is_api_user():
+        # Dashboard share tokens must not reveal the query's own long-lived API key.
+        result["api_key"] = None
+
+    resource.record_event({"action": "view", "object_id": query.id, "object_type": "query"})
+
+    return result
+
+
+class QueryViewResource(BaseResource):
+    @require_permission("view_query")
+    def post(self, query_id):
+        """
+        Opens a query, for users who aren't admins.
+
+        :<json number folder_id: The folder the user opened the query from, if any. When the query is in it,
+                                 no other folder check is needed. Otherwise the full folder check runs.
+
+        Responds with the same :ref:`query <query-response-label>` object as the GET.
+        """
+        query = get_object_or_404(models.Query.get_by_id_and_org, query_id, self.current_org)
+        require_access(query, self.current_user, view_only)
+        require_folder_access(query, self.current_user, opened_from_folder_id())
+        return view_query(self, query)
+
+
 class QueryResource(BaseResource):
     @require_permission("edit_query")
     def post(self, query_id):
@@ -360,7 +392,7 @@ class QueryResource(BaseResource):
             "user",
             "last_modified_by",
             "org",
-            "folder_id",
+            "folder_ids",
         ]:
             query_def.pop(field, None)
 
@@ -398,26 +430,18 @@ class QueryResource(BaseResource):
     @require_permission("view_query")
     def get(self, query_id):
         """
-        Retrieve a query.
+        Retrieve a query. Admins and API-key callers (embeds) only; everyone else opens queries with
+        `POST /api/queries/<id>/view`, which applies the folder rules.
 
         :param query_id: ID of query to fetch
 
         Responds with the :ref:`query <query-response-label>` contents.
         """
+        if not (self.current_user.is_api_user() or self.current_user.has_permission("admin")):
+            abort(403)
         q = get_object_or_404(models.Query.get_by_id_and_org, query_id, self.current_org)
         require_access(q, self.current_user, view_only)
-        require_folder_access(q, self.current_user)
-
-        result = QuerySerializer(q, with_visualizations=True).serialize()
-        result["can_edit"] = can_modify(q, self.current_user)
-
-        if self.current_user.is_api_user():
-            # Dashboard share tokens must not reveal the query's own long-lived API key.
-            result["api_key"] = None
-
-        self.record_event({"action": "view", "object_id": query_id, "object_type": "query"})
-
-        return result
+        return view_query(self, q)
 
     # TODO: move to resource of its own? (POST /queries/{id}/archive)
     @require_permission("edit_query")

@@ -7,8 +7,8 @@ import PlainButton from "@/components/PlainButton";
 import {
   createFolder,
   deleteFolder,
+  manageItemFolders,
   moveFolder,
-  moveItemsToFolder,
   removeItemsFromFolder,
   renameFolder,
 } from "@/components/folders/folderActions";
@@ -21,15 +21,16 @@ function itemIds(entry) {
 }
 
 // Admin "…" menu for a folder, dashboard or query shown on the Folders page. Calls onChange once saved.
-export default function FolderEntryActions({ entry, onChange }) {
+// currentFolder is the folder being viewed (null at the top level).
+export default function FolderEntryActions({ entry, currentFolder, onChange }) {
   const actions = {
     newFolder: () => createFolder(entry.folder),
     rename: () => renameFolder(entry.folder),
     moveFolder: () => moveFolder(entry.folder),
     delete: () => deleteFolder(entry.folder),
-    moveItem: () =>
-      moveItemsToFolder({ ...itemIds(entry), currentFolderId: entry.item.folder_id, itemName: entry.name }),
-    removeItem: () => removeItemsFromFolder(itemIds(entry)),
+    manageFolders: () =>
+      manageItemFolders({ itemType: entry.type === "query" ? "queries" : "dashboards", item: entry.item }),
+    removeItem: () => removeItemsFromFolder(currentFolder, itemIds(entry)),
   };
 
   const menu =
@@ -43,8 +44,8 @@ export default function FolderEntryActions({ entry, onChange }) {
       </Menu>
     ) : (
       <Menu onClick={({ key }) => actions[key]().then(onChange)}>
-        <Menu.Item key="moveItem">Move to Folder</Menu.Item>
-        <Menu.Item key="removeItem">Remove from Folder</Menu.Item>
+        <Menu.Item key="manageFolders">Manage Folders</Menu.Item>
+        {currentFolder && <Menu.Item key="removeItem">Remove from this folder</Menu.Item>}
       </Menu>
     );
 
@@ -64,5 +65,10 @@ FolderEntryActions.propTypes = {
     folder: PropTypes.object,
     item: PropTypes.object,
   }).isRequired,
+  currentFolder: PropTypes.object, // eslint-disable-line react/forbid-prop-types
   onChange: PropTypes.func.isRequired,
+};
+
+FolderEntryActions.defaultProps = {
+  currentFolder: null,
 };

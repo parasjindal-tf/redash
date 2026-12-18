@@ -17,6 +17,7 @@ import Link from "@/components/Link";
 import PageHeader from "@/components/PageHeader";
 import LoadingState from "@/components/items-list/components/LoadingState";
 import FolderBreadcrumb from "@/components/folders/FolderBreadcrumb";
+import { useCurrentFolder } from "@/components/folders/CurrentFolderContext";
 import useFolders from "@/components/folders/useFolders";
 import { addItemsToFolder, createFolder } from "@/components/folders/folderActions";
 import localOptions from "@/lib/localOptions";
@@ -24,7 +25,7 @@ import localOptions from "@/lib/localOptions";
 import { currentUser } from "@/services/auth";
 import { Dashboard } from "@/services/dashboard";
 import { getChildFolders, urlForFolder } from "@/services/folder";
-import { Query } from "@/services/query";
+import { Query, urlForQuery } from "@/services/query";
 import routes from "@/services/routes";
 
 import FolderEntryActions from "./components/FolderEntryActions";
@@ -82,7 +83,7 @@ function itemEntries(items) {
     key: `query-${query.id}`,
     type: "query",
     name: query.name,
-    url: `queries/${query.id}`,
+    url: urlForQuery(query),
     description: "Query",
     owner: query.user.name,
     updatedAt: query.updated_at,
@@ -110,7 +111,7 @@ function EmptyFolderMessage({ folder, searchTerm }) {
     <BigMessage icon="fa-folder-open-o" message="This folder is empty.">
       {currentUser.isAdmin && (
         <div className="m-t-5">
-          Use <strong>Add</strong> to move dashboards or queries here, or <strong>New Folder</strong> for a sub-folder.
+          Use <strong>Add</strong> to put dashboards or queries here, or <strong>New Folder</strong> for a sub-folder.
         </div>
       )}
     </BigMessage>
@@ -134,6 +135,14 @@ function FoldersPage({ folderId: folderIdParam }) {
   const [items, setItems] = useState(folderId ? null : { dashboards: NO_ITEMS, queries: NO_ITEMS });
   const [viewMode, setViewMode] = useState(() => localOptions.get(VIEW_MODE_OPTION, "grid"));
   const [searchTerm, setSearchTerm] = useState("");
+
+  // Remember the folder, so dashboards and queries opened from here only need the quick folder check.
+  const { setFolderId } = useCurrentFolder();
+  useEffect(() => {
+    if (folderId) {
+      setFolderId(folderId);
+    }
+  }, [folderId, setFolderId]);
 
   const isMountedRef = useRef(true);
   useEffect(
@@ -188,7 +197,9 @@ function FoldersPage({ folderId: folderIdParam }) {
   const isTruncated =
     items !== null &&
     (items.dashboards.count > items.dashboards.results.length || items.queries.count > items.queries.results.length);
-  const renderActions = currentUser.isAdmin ? (entry) => <FolderEntryActions entry={entry} onChange={reload} /> : null;
+  const renderActions = currentUser.isAdmin
+    ? (entry) => <FolderEntryActions entry={entry} currentFolder={currentFolder} onChange={reload} />
+    : null;
 
   return (
     <div className="page-folders">

@@ -78,7 +78,8 @@ export default function VisualizationRenderer(props) {
   );
 
   const { referencedQueries: refQueryData, referencedQueryErrors } = useReferencedQueries(
-    props.visualization.options ? props.visualization.options.referencedQueries : null
+    props.visualization.options ? props.visualization.options.referencedQueries : null,
+    props.visualization.referenced_pre_processors
   );
 
   const processedData = useMemo(() => {
@@ -87,10 +88,7 @@ export default function VisualizationRenderer(props) {
     try {
       // eslint-disable-next-line no-new-func
       const fn = new Function("data", "queries", code + "\nreturn preprocess(data, queries);");
-      const result = fn(
-        { columns: filteredData.columns, rows: [...filteredData.rows] },
-        refQueryData || {}
-      );
+      const result = fn({ columns: filteredData.columns, rows: [...filteredData.rows] }, refQueryData || {});
       if (result && result.columns && result.rows) return result;
     } catch (e) {
       console.error("Preprocessor error:", e);
@@ -111,9 +109,7 @@ export default function VisualizationRenderer(props) {
   }
 
   const effectiveType = showDataTable && !isTableViz ? "TABLE" : visualization.type;
-  const effectiveOptions = showDataTable && !isTableViz
-    ? { itemsPerPage: 25 }
-    : options;
+  const effectiveOptions = showDataTable && !isTableViz ? { itemsPerPage: 25 } : options;
 
   const toggleButton = !isTableViz ? (
     <PlainButton
@@ -126,8 +122,8 @@ export default function VisualizationRenderer(props) {
     </PlainButton>
   ) : null;
 
-  const hasActiveFilters = filters.some(
-    (f) => f.filterMode === "numeric" ? f.operand !== null && f.operand !== undefined : f.current
+  const hasActiveFilters = filters.some((f) =>
+    f.filterMode === "numeric" ? f.operand !== null && f.operand !== undefined : f.current
   );
   const downloadButton = hasActiveFilters ? (
     <PlainButton
@@ -156,9 +152,20 @@ export default function VisualizationRenderer(props) {
       addonBefore={
         <>
           {!isEmpty(referencedQueryErrors) && (
-            <div style={{ color: "#ff4d4f", fontSize: 12, padding: "4px 8px", background: "#fff2f0", borderRadius: 4, marginBottom: 4 }}>
+            <div
+              style={{
+                color: "#ff4d4f",
+                fontSize: 12,
+                padding: "4px 8px",
+                background: "#fff2f0",
+                borderRadius: 4,
+                marginBottom: 4,
+              }}
+            >
               {map(referencedQueryErrors, (error, alias) => (
-                <div key={alias}>Referenced query <strong>{alias}</strong>: {error}</div>
+                <div key={alias}>
+                  Referenced query <strong>{alias}</strong>: {error}
+                </div>
               ))}
             </div>
           )}

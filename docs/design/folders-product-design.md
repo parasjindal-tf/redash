@@ -2,13 +2,13 @@
 
 | | |
 |---|---|
-| **Status** | Agreed, not yet built |
-| **Last updated** | 2026-12-16 |
+| **Status** | Agreed |
+| **Last updated** | 2026-12-18 |
 | **Technical design** | [folders-technical-design.md](folders-technical-design.md) |
 
 ## 1. Summary
 
-Admins can organise queries and dashboards into folders. Folders can be nested to any depth. Each folder lists the user groups that can open it, so admins can decide which teams see which content.
+Admins can organise queries and dashboards into folders. Folders can be nested to any depth, and the same query or dashboard can be in **several folders** at once. Each folder lists the user groups that can open it, so admins can decide which teams see which content.
 
 The same release adds a screen for managing each group's **permissions** with checkboxes. The `default` group, which every user is in, becomes **read only**, so only admins create and change content unless an admin grants more.
 
@@ -34,7 +34,7 @@ We need to:
 - Regular users creating or managing folders. Folders are always admin-only, whatever a group's permissions are.
 - Different access levels per folder. Folder access only means "can view".
 - Folder rules for alerts, public share links or API-key links.
-- A single page that shows queries and dashboards together.
+- Folder ids in dashboard or query URLs. The folder a user came from is remembered by the app instead (Section 7.5).
 
 ## 4. Who does what
 
@@ -51,15 +51,15 @@ What a group can do is set **per group** with permission checkboxes; see [Sectio
 - **Sub-folder:** a folder inside another folder. There's no depth limit.
 - **Folder groups:** the groups that can open a folder.
 - **No folder:** content that isn't in any folder. It behaves exactly as it does today.
-- **Each item lives in one place:** a query or dashboard is in at most one folder at a time, like a file on a computer.
+- **An item can be in several folders:** the same query or dashboard can be put in any number of folders, for example the Revenue dashboard in both `Finance › Reports` and `Sales`. It's the same item, not a copy, so a change to it shows in every folder.
 
 ## 6. Access rules
 
 ### 6.1 Rules
 
 1. **Content that isn't in a folder works as it does today.** Nothing changes for it.
-2. **Content inside a folder is an extra lock.** To see it, you need **both**:
-   - access to the folder, through one of your groups, **and**
+2. **Content inside folders is an extra lock.** To see it, you need **both**:
+   - access to **at least one** of the folders it's in, through one of your groups, **and**
    - the data source access Redash already requires.
 3. **Sub-folders use their parent's groups unless an admin sets their own.** If an admin sets groups on a sub-folder, those replace the parent's. This lets a sub-folder be more private than its parent.
 4. **A folder that has no groups set anywhere up its chain is open to admins only.** New folders start private until an admin gives a group access.
@@ -74,6 +74,8 @@ What a group can do is set **per group** with permission checkboxes; see [Sectio
 
 **Creator.** Priya created a dashboard. An admin moves it into a folder her group can't open. **Priya still sees her dashboard** in the Dashboards list, but she won't see that folder on the Folders page.
 
+**Several folders.** The Revenue dashboard is in `Finance › Reports` (open to the Finance group) and `Sales › North` (open to the North group). **Finance and North members can both open it**, each through their own folder. Sales members who aren't in North can't, because `North` sets its own group, which replaces Sales'. HR members can't either, because neither folder is open to HR.
+
 **Charts on a dashboard.** Ravi can open the `Sales` dashboard. One chart on it comes from a query in `Finance`, which Ravi can't open. **Ravi still sees the chart**, because whatever an admin puts on a dashboard is meant to be seen there. If he clicks through to the query itself, he's blocked.
 
 ## 7. User experience
@@ -85,11 +87,17 @@ What a group can do is set **per group** with permission checkboxes; see [Sectio
 - The top of the Folders page (`/folders`) shows **only the top-level folders**. Dashboards and queries that aren't in any folder are still found on the normal Dashboards and Queries pages.
 - Opening a folder shows its **sub-folders first**, then the **dashboards and queries directly inside it**, sorted by name. A path bar at the top, for example `Folders › Finance › Reports`, links back to each level.
 - Two views, with the choice remembered per browser:
-  - **Icons** (default): a grid of large tiles. Folders are yellow folder icons, dashboards and queries have their own icons. Names longer than two lines are cut off, and the full name shows on hover.
+  - **Icons** (default): a grid of large tiles. Folders are yellow folder icons, dashboards have a dashboard (gauge) icon and queries a code icon. Names longer than two lines are cut off, and the full name shows on hover.
   - **List**: a table with Name, Type, Created By and Updated columns, sortable by name, type and date.
 - A **search box** filters what's shown in the current folder (or the top-level folders) by name.
 - **Links to folders** look like dashboard links: `/folders/42-reports`. Only the number is used to find the folder, so renaming it doesn't break links that were already shared.
-- **Dashboard and query links don't change** when an item is put in a folder or moved (`/dashboards/5-sales`, `/queries/12`), so shared links, embeds and bookmarks keep working. Instead, a dashboard or query page shows a small folder path above its title, such as `Folders › Finance › Reports`, linking to each folder.
+- **Dashboard and query addresses.** Folders never appear in them, and adding or removing an item's folders doesn't change them.
+  - Admins: `/dashboards/5-sales` and `/queries/12`, as today.
+  - Everyone else: `/share-dashboard/5-sales` and `/share-query/12`, with the same id and name part.
+  - Each role can only use its own form. A non-admin who opens an admin address, for example a link an admin copied or a link in an alert email, sees "You don't have access" and needs the `/share-...` link instead. Admins can open both forms.
+- **Folder path above the title.** A dashboard or query page shows a small folder path above its title, such as `Folders › Finance › Reports`, linking to each folder:
+  - if the user came from a folder, the path shows **that** folder
+  - otherwise it shows the item's first folder, plus "+2 more" when it's in others
 - **What the Folders page shows:** only the folders you can open. If you can open `Finance › Salaries` but not `Finance`, then `Salaries` appears as a top-level folder for you, and the name `Finance` never appears. Opening a folder you can't access shows "This folder doesn't exist, or you don't have access to it."
 - The Queries and Dashboards list pages don't show folders. Search, tags, favorites and "My queries" there keep working as before, and only show content you're allowed to see.
 - A folder you can open is shown even if it's empty.
@@ -100,42 +108,60 @@ On the Folders page, a **New Folder** button creates a folder in the place you'r
 - **New Sub-folder** creates a folder inside it.
 - **Rename** changes the name. Two folders in the same parent can't have the same name.
 - **Move** puts a folder, with everything inside it, under another folder or at the top level. A folder can't be moved into itself or one of its own sub-folders.
-- **Delete** is only allowed when the folder has no sub-folders and no active queries or dashboards. Archived items don't count. If the folder holds archived items, they're taken out of the folder, and if one is ever restored it comes back with no folder.
+- **Delete** is only allowed when the folder has no sub-folders and no active queries or dashboards. Archived items don't count. If the folder holds archived items, they're taken out of it, and if one is ever restored it comes back without that folder.
 
-### 7.3 Moving queries and dashboards (admins only)
+### 7.3 Putting queries and dashboards in folders (admins only)
 
-Admins can move items from these places:
+**Every place where a folder is chosen shows the folders as a tree**, with folder icons and the same look: moving a folder, Manage Folders, and a group's Add Folders.
 
-1. **Inside a folder on the Folders page:** an **Add** button (Dashboards… / Queries…) opens a dialog where the admin searches existing dashboards or queries, picks one or more, and moves them in. Each dashboard or query tile also has a **⋯** menu with **Move to Folder** and **Remove from Folder**.
-2. **On the Queries and Dashboards lists:** each row has a **Move** button.
-3. **On a query or dashboard page:** a **Move to Folder** option in the page's menu.
+Because an item can be in several folders, admins **add** items to folders and **remove** them, rather than moving them:
 
-Moving opens the **folder picker**:
-- It says which item is being moved, for example "Choose where to move **Sales**".
-- Folders are shown as a tree with folder icons, plus a **No folder** option at the top.
-- The folder the item is in now is tagged **Current**. The chosen folder is clearly highlighted, with a check mark.
-- A **Destination** line under the tree names exactly where the item will go, for example `Finance › Reports`.
+1. **Inside a folder on the Folders page:**
+   - An **Add** button (Dashboards… / Queries…) opens a dialog where the admin searches existing dashboards or queries, picks one or more, and adds them to this folder. Their other folders are kept.
+   - Each dashboard or query tile has a **⋯** menu with **Manage Folders** and **Remove from this folder**, which leaves it in its other folders.
+2. **On the Queries and Dashboards lists:** each row has a **Folders** button that opens Manage Folders.
+3. **On a query or dashboard page:** a **Manage Folders** option in the page's menu.
+
+**Manage Folders** dialog:
+- It says which item it's for, for example "Folders for **Sales**".
+- Folders are shown as a tree with folder icons and a **tick box** on each folder. The item's current folders start ticked, and any number can be ticked.
+- Under the tree, the chosen folders are listed by full path, for example `Finance › Reports` and `Sales`. Unticking all of them takes the item out of every folder.
 - A search box finds folders by name, and shows each match's full path so folders with the same name can be told apart.
-- **Move** stays disabled until a different folder is chosen.
+- **Save** stays disabled until something changes, and saves everything in one go.
 
-Regular users never see these controls, and the server also rejects move requests from non-admins.
+Regular users never see these controls, and the server also rejects these requests from non-admins.
 
 ### 7.4 Choosing which groups can open a folder (admins only)
 
-- The **Group** page (Settings › Groups › *group*) gets a new **Folders** tab next to **Members** and **Data Sources**. It works like the Data Sources tab: the admin adds folders to the group or removes them.
+- The **Group** page (Settings › Groups › *group*) gets a new **Folders** tab next to **Members** and **Data Sources**. It works like the Data Sources tab: the admin adds folders to the group or removes them. **Add Folders** shows the same folder tree with tick boxes as Manage Folders; folders the group already has are ticked and greyed out.
 - Each folder also shows its groups to admins, so they can see who has access.
+
+### 7.5 Opening a dashboard or query
+
+How the app checks whether someone may open an item depends on how they got there.
+
+| How they got there | What's checked |
+|---|---|
+| **Admin**, any way | Nothing; admins can open everything. |
+| **Non-admin, by clicking through the Folders page** (the app remembers which folder they were in) | Only that the item really is in that folder. They could already open the folder, so this is enough. |
+| **Non-admin, any other way**: a pasted link, a bookmark, a reloaded page, a new tab, search, or the remembered folder doesn't hold this item | The full check from Section 6: at least one of the item's folders must be open to one of their groups. Their own items, and items with no folders, are always allowed. |
+
+Things to know:
+- The remembered folder only lives in the open browser tab. Reloading the page, or opening it in a new tab, forgets it, and the full check is used instead. Users don't notice a difference.
+- If an admin takes a group's access away from a folder, a member who has that folder open can keep opening its items until they reload the page. After that they're blocked. This is an accepted trade-off for the simpler check.
+- Anyone without access sees "You don't have access to this dashboard" (or query).
 
 ## 8. Other behaviour
 
 | Situation | Behaviour |
 |---|---|
 | Existing content when this ships | Not in any folder. Nothing changes for anyone until admins start using folders. |
-| Admin copies (forks) a query or dashboard in a folder | The copy goes into the same folder. |
-| Query or dashboard is archived | It keeps its folder. It's hidden from lists as it is today, and doesn't stop the folder from being deleted. |
+| Admin copies (forks) a query or dashboard that's in folders | The copy goes into all the same folders. |
+| Query or dashboard is archived | It keeps its folders. It's hidden from lists as it is today, and doesn't stop a folder from being deleted. |
 | Public dashboard links and API-key links | Unchanged. Folders don't affect them. |
 | Alerts | Not tied to folders: who sees an alert still follows data source access. Only users with **Create alerts** (admins by default) can create them. |
 | Query snippets | Only users with **Create snippets** (admins by default) can create them. |
-| User opens a direct link to a query or dashboard in a folder they can't open | They get Redash's normal "no access" page. |
+| User opens a direct link to a query or dashboard that's only in folders they can't open | They get a "no access" page (Section 7.5). |
 | Admin changes a folder's groups, a user's groups, or moves an item while someone is using Redash | The change applies from that person's **next page load or action**, with no logout needed. A page that's already open keeps showing what it loaded until it's refreshed. Any further request, such as opening an item, refreshing a chart or searching, follows the new rules. |
 
 ## 9. Group permissions

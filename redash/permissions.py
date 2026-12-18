@@ -69,11 +69,17 @@ def can_view_api_keys():
     return current_user.is_authenticated and current_user.has_permission("admin")
 
 
-def require_folder_access(obj, user):
-    """A query or dashboard inside a folder is visible to the folder's groups, its creator and admins."""
-    if obj.folder is None or user.is_api_user() or obj.user_id == user.id:
+def require_folder_access(obj, user, folder_id=None):
+    """
+    A query or dashboard in folders is visible to its creator, admins, and the groups of any one of its folders.
+
+    folder_id is the folder the user opened the item from. When the item is in it, that's enough: the user
+    could open the folder to get there.
+    """
+    if user.is_api_user() or obj.user_id == user.id or user.has_permission("admin"):
         return
-    require_access(obj.folder, user, view_only)
+    if not obj.is_open_to(user.group_ids, folder_id):
+        abort(403)
 
 
 class require_permissions:

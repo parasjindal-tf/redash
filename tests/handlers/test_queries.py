@@ -13,7 +13,8 @@ class TestQueryResourceGet(BaseTestCase):
     def test_get_query(self):
         query = self.factory.create_query()
 
-        rv = self.make_request("get", "/api/queries/{0}".format(query.id))
+        # The default test user isn't an admin, so it opens queries with the view endpoint.
+        rv = self.make_request("post", "/api/queries/{0}/view".format(query.id))
 
         self.assertEqual(rv.status_code, 200)
         expected = serialize_query(query, with_visualizations=True)

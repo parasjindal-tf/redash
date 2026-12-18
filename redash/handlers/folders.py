@@ -129,49 +129,138 @@ class FolderResource(BaseResource):
         if not folder.is_empty():
             abort(400, message="Only empty folders can be deleted.")
 
-        for model in (models.Query, models.Dashboard):
-            model.query.filter(model.folder_id == folder.id).update({"folder_id": None}, synchronize_session="fetch")
-
+        # The cascade also removes its link rows, which can only point at archived items.
         models.db.session.delete(folder)
         models.db.session.commit()
 
         self.record_event({"action": "delete", "object_id": folder_id, "object_type": "folder"})
 
 
+def requested_item_ids(req, model, org):
+    """The ids of the org's queries or dashboards listed in a request body."""
+    key = "query_ids" if model is models.Query else "dashboard_ids"
+    ids = req.get(key) or []
+    if not ids:
+        return []
+    return [item_id for (item_id,) in models.db.session.query(model.id).filter(model.id.in_(ids), model.org == org)]
+
+
+# Link rows are written directly, so changing an item's folders doesn't bump its version and clash with
+# someone editing it.
+LINKS = ((models.Query, models.QueryFolder, "query_id"), (models.Dashboard, models.DashboardFolder, "dashboard_id"))
+
+
 class FolderItemsResource(BaseResource):
     @require_admin
-    def post(self):
+    def post(self, folder_id):
         """
-        Moves queries and dashboards into a folder.
+        Adds queries and dashboards to a folder. Items already in it are skipped, and their other folders are kept.
 
-        :<json number folder_id: Destination folder ID (null takes the items out of any folder)
-        :<json array query_ids: IDs of queries to move
-        :<json array dashboard_ids: IDs of dashboards to move
+        :<json array query_ids: IDs of queries to add
+        :<json array dashboard_ids: IDs of dashboards to add
         """
+        folder = get_object_or_404(models.Folder.get_by_id_and_org, folder_id, self.current_org)
         req = request.get_json(True)
-        require_fields(req, ("folder_id",))
 
-        folder = get_parent_folder(req["folder_id"], self.current_org)
-        folder_id = folder.id if folder else None
-        query_ids = req.get("query_ids", [])
-        dashboard_ids = req.get("dashboard_ids", [])
-
-        # Bulk updates, so moving doesn't bump the items' versions and clash with someone editing them.
-        for model, ids in ((models.Query, query_ids), (models.Dashboard, dashboard_ids)):
-            if ids:
-                model.query.filter(model.id.in_(ids), model.org == self.current_org).update(
-                    {"folder_id": folder_id}, synchronize_session="fetch"
+        added = {}
+        for model, link, item_column in LINKS:
+            ids = requested_item_ids(req, model, self.current_org)
+            existing = {
+                item_id
+                for (item_id,) in models.db.session.query(getattr(link, item_column)).filter(
+                    link.folder_id == folder.id, getattr(link, item_column).in_(ids)
                 )
+            }
+            added[item_column] = [item_id for item_id in ids if item_id not in existing]
+            for item_id in added[item_column]:
+                models.db.session.add(link(folder_id=folder.id, **{item_column: item_id}))
         models.db.session.commit()
 
         self.record_event(
             {
-                "action": "move_items",
-                "object_id": folder_id,
+                "action": "add_items",
+                "object_id": folder.id,
                 "object_type": "folder",
-                "query_ids": query_ids,
-                "dashboard_ids": dashboard_ids,
+                "query_ids": added["query_id"],
+                "dashboard_ids": added["dashboard_id"],
             }
         )
 
-        return {"folder_id": folder_id, "query_ids": query_ids, "dashboard_ids": dashboard_ids}
+        return {"folder_id": folder.id, "query_ids": added["query_id"], "dashboard_ids": added["dashboard_id"]}
+
+    @require_admin
+    def delete(self, folder_id):
+        """
+        Removes queries and dashboards from this folder only. They stay in their other folders.
+
+        :<json array query_ids: IDs of queries to remove
+        :<json array dashboard_ids: IDs of dashboards to remove
+        """
+        folder = get_object_or_404(models.Folder.get_by_id_and_org, folder_id, self.current_org)
+        req = request.get_json(True)
+
+        removed = {}
+        for model, link, item_column in LINKS:
+            removed[item_column] = requested_item_ids(req, model, self.current_org)
+            if removed[item_column]:
+                link.query.filter(
+                    link.folder_id == folder.id, getattr(link, item_column).in_(removed[item_column])
+                ).delete(synchronize_session=False)
+        models.db.session.commit()
+
+        self.record_event(
+            {
+                "action": "remove_items",
+                "object_id": folder.id,
+                "object_type": "folder",
+                "query_ids": removed["query_id"],
+                "dashboard_ids": removed["dashboard_id"],
+            }
+        )
+
+        return {"folder_id": folder.id, "query_ids": removed["query_id"], "dashboard_ids": removed["dashboard_id"]}
+
+
+class ItemFoldersResource(BaseResource):
+    model = None
+
+    @require_admin
+    def post(self, item_id):
+        """
+        Puts a query or dashboard in exactly these folders (Manage Folders). An empty list takes it out of every folder.
+
+        :<json array folder_ids: IDs of the folders
+        """
+        item = get_object_or_404(self.model.get_by_id_and_org, item_id, self.current_org)
+        req = request.get_json(True)
+        require_fields(req, ("folder_ids",))
+
+        folder_ids = set(req["folder_ids"] or [])
+        folders = models.Folder.query.filter(
+            models.Folder.id.in_(folder_ids), models.Folder.org == self.current_org
+        ).all()
+        if len(folders) != len(folder_ids):
+            abort(404, message="Folder not found.")
+
+        item.set_folders(folders)
+        models.db.session.commit()
+
+        object_type = "query" if self.model is models.Query else "dashboard"
+        self.record_event(
+            {
+                "action": "set_folders",
+                "object_id": item.id,
+                "object_type": object_type,
+                "folder_ids": item.folder_ids,
+            }
+        )
+
+        return {"id": item.id, "folder_ids": item.folder_ids}
+
+
+class QueryFoldersResource(ItemFoldersResource):
+    model = models.Query
+
+
+class DashboardFoldersResource(ItemFoldersResource):
+    model = models.Dashboard

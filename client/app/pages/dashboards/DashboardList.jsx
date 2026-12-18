@@ -15,7 +15,7 @@ import * as Sidebar from "@/components/items-list/components/Sidebar";
 import ItemsTable, { Columns } from "@/components/items-list/components/ItemsTable";
 import useItemsListExtraActions from "@/components/items-list/hooks/useItemsListExtraActions";
 import CreateDashboardDialog from "@/components/dashboards/CreateDashboardDialog";
-import { moveItemsToFolder } from "@/components/folders/folderActions";
+import { manageItemFolders } from "@/components/folders/folderActions";
 import Layout from "@/components/layouts/ContentWithSidebar";
 
 import { Dashboard } from "@/services/dashboard";
@@ -96,13 +96,9 @@ function DashboardList({ controller }) {
       (text, item) => (
         <Button
           size="small"
-          onClick={() =>
-            moveItemsToFolder({ dashboardIds: [item.id], currentFolderId: item.folder_id, itemName: item.name }).then(
-              () => controller.update()
-            )
-          }
+          onClick={() => manageItemFolders({ itemType: "dashboards", item }).then(() => controller.update())}
         >
-          Move
+          Folders
         </Button>
       ),
       { width: "1%", isAvailable: () => currentUser.isAdmin }

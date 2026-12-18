@@ -46,7 +46,8 @@ function useNavbarActiveState() {
   return useMemo(
     () => ({
       folders:
-        includes(["Folders.List", "Folders.View"], currentRoute.id) ||
+        // Shared dashboards and queries are opened from folders.
+        includes(["Folders.List", "Folders.View", "Dashboards.Shared", "Queries.Shared"], currentRoute.id) ||
         // Non-admins are shown the Folders page on Home and on the Dashboards/Queries list routes.
         (!currentUser.isAdmin && includes(ROUTES_SHOWING_FOLDERS_TO_NON_ADMINS, currentRoute.id)),
       dashboards: includes(

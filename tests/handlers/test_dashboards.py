@@ -48,7 +48,7 @@ class TestDashboardListGetResource(BaseTestCase):
 class TestDashboardResourceGet(BaseTestCase):
     def test_get_dashboard(self):
         d1 = self.factory.create_dashboard()
-        rv = self.make_request("get", "/api/dashboards/{0}".format(d1.id))
+        rv = self.make_request("get", "/api/dashboards/{0}".format(d1.id), user=self.factory.create_admin())
         self.assertEqual(rv.status_code, 200)
 
         expected = serialize_dashboard(d1, with_widgets=True, with_favorite_state=False)
@@ -61,19 +61,19 @@ class TestDashboardResourceGet(BaseTestCase):
         ApiKey.create_for_object(d1, self.factory.user)
         db.session.commit()
 
-        rv = self.make_request("get", "/api/dashboards/{0}".format(d1.id))
+        rv = self.make_request("post", "/api/dashboards/{0}/view".format(d1.id))
         self.assertEqual(rv.status_code, 200)
         self.assertIn("public_url", rv.json)
         self.assertIn("api_key", rv.json)
 
-        rv = self.make_request("get", "/api/dashboards/{0}".format(d1.id), user=self.factory.create_user())
+        rv = self.make_request("post", "/api/dashboards/{0}/view".format(d1.id), user=self.factory.create_user())
         self.assertEqual(rv.status_code, 200)
         self.assertIn("public_url", rv.json)
         self.assertEqual(rv.json["api_key"], ApiKey.get_by_object(d1).api_key)
 
     def test_get_dashboard_with_slug(self):
         d1 = self.factory.create_dashboard()
-        rv = self.make_request("get", "/api/dashboards/{0}?legacy".format(d1.slug))
+        rv = self.make_request("get", "/api/dashboards/{0}?legacy".format(d1.slug), user=self.factory.create_admin())
         self.assertEqual(rv.status_code, 200)
 
         expected = serialize_dashboard(d1, with_widgets=True, with_favorite_state=False)
@@ -92,13 +92,15 @@ class TestDashboardResourceGet(BaseTestCase):
         dashboard.layout = [[widget.id, restricted_widget.id]]
         db.session.commit()
 
-        rv = self.make_request("get", "/api/dashboards/{0}".format(dashboard.id))
+        rv = self.make_request("post", "/api/dashboards/{0}/view".format(dashboard.id))
         self.assertEqual(rv.status_code, 200)
         self.assertTrue(rv.json["widgets"][0]["restricted"])
         self.assertNotIn("restricted", rv.json["widgets"][1])
 
     def test_get_non_existing_dashboard(self):
-        rv = self.make_request("get", "/api/dashboards/-1")
+        rv = self.make_request("get", "/api/dashboards/-1", user=self.factory.create_admin())
+        self.assertEqual(rv.status_code, 404)
+        rv = self.make_request("post", "/api/dashboards/-1/view")
         self.assertEqual(rv.status_code, 404)
 
 

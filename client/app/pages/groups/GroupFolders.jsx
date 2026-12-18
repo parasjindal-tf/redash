@@ -1,4 +1,4 @@
-import { filter, map, includes, toLower } from "lodash";
+import { map } from "lodash";
 import React from "react";
 import Button from "antd/lib/button";
 
@@ -12,10 +12,9 @@ import { StateStorage } from "@/components/items-list/classes/StateStorage";
 
 import LoadingState from "@/components/items-list/components/LoadingState";
 import ItemsTable, { Columns } from "@/components/items-list/components/ItemsTable";
-import SelectItemsDialog from "@/components/SelectItemsDialog";
+import SelectFoldersDialog from "@/components/folders/SelectFoldersDialog";
 
 import GroupName from "@/components/groups/GroupName";
-import ListItemAddon from "@/components/groups/ListItemAddon";
 import Sidebar from "@/components/groups/DetailsPageSidebar";
 import Layout from "@/components/layouts/ContentWithSidebar";
 import wrapSettingsTab from "@/components/SettingsWrapper";
@@ -23,13 +22,8 @@ import wrapSettingsTab from "@/components/SettingsWrapper";
 import notification from "@/services/notification";
 import { currentUser } from "@/services/auth";
 import Group from "@/services/group";
-import Folder from "@/services/folder";
+import { folderPath } from "@/services/folder";
 import routes from "@/services/routes";
-
-// "Finance › Reports › Payroll"
-function folderPath(folder) {
-  return [...map(folder.ancestors, "name"), folder.name].join(" › ");
-}
 
 class GroupFolders extends React.Component {
   static propTypes = {
@@ -116,39 +110,15 @@ class GroupFolders extends React.Component {
   };
 
   addFolders = () => {
-    const allFolders = Folder.query();
-    const alreadyAddedFolders = map(this.props.controller.allItems, (folder) => folder.id);
-    SelectItemsDialog.showModal({
-      dialogTitle: "Add Folders",
-      inputPlaceholder: "Search folders...",
-      selectedItemsTitle: "New Folders",
-      searchItems: (searchTerm) => {
-        searchTerm = toLower(searchTerm);
-        return allFolders.then((items) => filter(items, (folder) => includes(toLower(folderPath(folder)), searchTerm)));
-      },
-      renderItem: (item, { isSelected }) => {
-        const alreadyInGroup = includes(alreadyAddedFolders, item.id);
-        return {
-          content: (
-            <div className="w-100 d-flex align-items-center">
-              <div className="flex-fill">{folderPath(item)}</div>
-              <ListItemAddon isSelected={isSelected} alreadyInGroup={alreadyInGroup} />
-            </div>
-          ),
-          isDisabled: alreadyInGroup,
-          className: isSelected || alreadyInGroup ? "selected" : "",
-        };
-      },
-      renderStagedItem: (item, { isSelected }) => ({
-        content: (
-          <div className="w-100 d-flex align-items-center">
-            <div className="flex-fill">{folderPath(item)}</div>
-            <ListItemAddon isSelected={isSelected} isStaged />
-          </div>
-        ),
-      }),
-    }).onClose((items) => {
-      const promises = map(items, (folder) => Group.addFolder({ id: this.groupId }, { folder_id: folder.id }));
+    SelectFoldersDialog.showModal({
+      title: "Add Folders",
+      okText: "Add",
+      description: "Tick the folders this group can open. Folders it already has are ticked and greyed out.",
+      lockedFolderIds: map(this.props.controller.allItems, (folder) => folder.id),
+      chosenLabel: (count) => `${count} ${count === 1 ? "folder" : "folders"} to add:`,
+      noneChosenText: "No folders chosen yet.",
+    }).onClose((folderIds) => {
+      const promises = map(folderIds, (folderId) => Group.addFolder({ id: this.groupId }, { folder_id: folderId }));
       return Promise.all(promises).then(() => this.props.controller.update());
     });
   };

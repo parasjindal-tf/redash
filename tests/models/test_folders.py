@@ -59,12 +59,12 @@ class TestFolderIsEmpty(BaseTestCase):
 
     def test_items_make_it_not_empty(self):
         folder = self.factory.create_folder()
-        self.factory.create_dashboard(folder_id=folder.id)
+        self.factory.create_dashboard(folders=[folder])
         self.assertFalse(folder.is_empty())
 
     def test_archived_items_dont_count(self):
         folder = self.factory.create_folder()
-        self.factory.create_query(folder_id=folder.id, is_archived=True)
+        self.factory.create_query(folders=[folder], is_archived=True)
         self.assertTrue(folder.is_empty())
 
 
@@ -114,7 +114,7 @@ class TestFolderVisibilityOfItems(BaseTestCase):
         self.other_user = self.factory.create_user()
 
     def test_query_in_hidden_folder_is_excluded(self):
-        query = self.factory.create_query(folder_id=self.folder.id, is_draft=False)
+        query = self.factory.create_query(folders=[self.folder], is_draft=False)
         outside = self.factory.create_query(is_draft=False)
 
         ids = [q.id for q in Query.all_queries(self.other_user.group_ids, self.other_user.id)]
@@ -123,7 +123,7 @@ class TestFolderVisibilityOfItems(BaseTestCase):
         self.assertNotIn(query.id, ids)
 
     def test_query_visible_to_folder_group(self):
-        query = self.factory.create_query(folder_id=self.folder.id, is_draft=False)
+        query = self.factory.create_query(folders=[self.folder], is_draft=False)
         user = self.factory.create_user(group_ids=[self.factory.default_group.id, self.finance.id])
 
         ids = [q.id for q in Query.all_queries(user.group_ids, user.id)]
@@ -131,14 +131,14 @@ class TestFolderVisibilityOfItems(BaseTestCase):
         self.assertIn(query.id, ids)
 
     def test_creator_sees_own_query(self):
-        query = self.factory.create_query(folder_id=self.folder.id, user=self.other_user)
+        query = self.factory.create_query(folders=[self.folder], user=self.other_user)
 
         ids = [q.id for q in Query.all_queries(self.other_user.group_ids, self.other_user.id, include_drafts=True)]
 
         self.assertIn(query.id, ids)
 
     def test_admin_sees_everything(self):
-        query = self.factory.create_query(folder_id=self.folder.id, is_draft=False)
+        query = self.factory.create_query(folders=[self.folder], is_draft=False)
         admin = self.factory.create_admin()
 
         ids = [q.id for q in Query.all_queries(admin.group_ids, admin.id)]
@@ -149,7 +149,7 @@ class TestFolderVisibilityOfItems(BaseTestCase):
         widget = self.factory.create_widget()
         dashboard = widget.dashboard
         dashboard.is_draft = False
-        dashboard.folder_id = self.folder.id
+        dashboard.set_folders([self.folder])
         db.session.commit()
 
         ids = [d.id for d in Dashboard.all(self.factory.org, self.other_user.group_ids, self.other_user.id)]
@@ -159,12 +159,43 @@ class TestFolderVisibilityOfItems(BaseTestCase):
         ids = [d.id for d in Dashboard.all(self.factory.org, user.group_ids, user.id)]
         self.assertIn(dashboard.id, ids)
 
-    def test_fork_keeps_folder(self):
-        query = self.factory.create_query(folder_id=self.folder.id)
-        dashboard = self.factory.create_dashboard(folder_id=self.folder.id)
+    def test_item_in_several_folders_is_visible_when_any_one_is(self):
+        hidden = self.factory.create_folder(name="Hidden", groups=[self.factory.create_group(name="HR")])
+        both = self.factory.create_query(folders=[hidden, self.folder], is_draft=False)
+        only_hidden = self.factory.create_query(folders=[hidden], is_draft=False)
+        user = self.factory.create_user(group_ids=[self.factory.default_group.id, self.finance.id])
 
-        self.assertEqual(query.fork(self.factory.user).folder_id, self.folder.id)
-        self.assertEqual(dashboard.fork(self.factory.user).folder_id, self.folder.id)
+        ids = [q.id for q in Query.all_queries(user.group_ids, user.id)]
+
+        self.assertEqual(ids.count(both.id), 1)
+        self.assertNotIn(only_hidden.id, ids)
+        self.assertTrue(both.is_open_to(user.group_ids))
+        self.assertFalse(only_hidden.is_open_to(user.group_ids))
+        self.assertTrue(only_hidden.is_open_to(user.group_ids, folder_id=hidden.id))
+
+    def test_set_folders(self):
+        other = self.factory.create_folder(name="Other")
+        query = self.factory.create_query(folders=[self.folder])
+
+        query.set_folders([other, self.folder])
+        db.session.commit()
+        self.assertEqual(query.folder_ids, [self.folder.id, other.id])
+
+        query.set_folders([])
+        db.session.commit()
+        self.assertEqual(query.folder_ids, [])
+
+    def test_fork_copies_every_folder(self):
+        other = self.factory.create_folder(name="Other")
+        query = self.factory.create_query(folders=[self.folder, other])
+        dashboard = self.factory.create_dashboard(folders=[self.folder, other])
+
+        forked_query = query.fork(self.factory.user)
+        forked_dashboard = dashboard.fork(self.factory.user)
+        db.session.commit()
+
+        self.assertEqual(forked_query.folder_ids, [self.folder.id, other.id])
+        self.assertEqual(forked_dashboard.folder_ids, [self.folder.id, other.id])
 
 
 class TestAdminPermissions(BaseTestCase):

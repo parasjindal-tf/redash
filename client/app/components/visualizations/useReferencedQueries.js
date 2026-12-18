@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { isEqual, get, find } from "lodash";
+import { isEqual, get, find, has } from "lodash";
 import { axios } from "@/services/axios";
 
 export function runPreprocessor(data, preProcessorCode, queries = {}) {
@@ -15,29 +15,37 @@ export function runPreprocessor(data, preProcessorCode, queries = {}) {
   return data;
 }
 
-function fetchVisualizationData(ref) {
+// The referenced visualization's pre-processor code. Saved visualizations come with it
+// (`referenced_pre_processors`), because only admins can fetch other queries; unsaved ones (while an admin
+// edits a chart) fetch the query.
+function getPreProcessorCode(queryId, visualizationId, preProcessors) {
+  if (!visualizationId) {
+    return Promise.resolve(null);
+  }
+  if (has(preProcessors, String(visualizationId))) {
+    return Promise.resolve(preProcessors[visualizationId]);
+  }
+  return axios.get(`api/queries/${queryId}`).then((queryResponse) => {
+    const viz = find(get(queryResponse, "visualizations", []), (v) => v.id === visualizationId);
+    return get(viz, "options.preProcessorCode", null);
+  });
+}
+
+function fetchVisualizationData(ref, preProcessors) {
   const { queryId, visualizationId } = ref;
 
-  const promises = [axios.get(`api/queries/${queryId}/results.json`)];
-
-  if (visualizationId) {
-    promises.push(axios.get(`api/queries/${queryId}`));
-  }
-
-  return Promise.all(promises)
-    .then(([resultsResponse, queryResponse]) => {
+  return Promise.all([
+    axios.get(`api/queries/${queryId}/results.json`),
+    getPreProcessorCode(queryId, visualizationId, preProcessors),
+  ])
+    .then(([resultsResponse, preProcessorCode]) => {
       const queryResultData = get(resultsResponse, "query_result.data", null);
       if (!queryResultData) {
         return { data: null, error: "No results available" };
       }
 
-      if (visualizationId && queryResponse) {
-        const vizList = get(queryResponse, "visualizations", []);
-        const viz = find(vizList, (v) => v.id === visualizationId);
-        if (viz && viz.options && viz.options.preProcessorCode) {
-          const processed = runPreprocessor(queryResultData, viz.options.preProcessorCode);
-          return { data: processed, error: null };
-        }
+      if (preProcessorCode) {
+        return { data: runPreprocessor(queryResultData, preProcessorCode), error: null };
       }
 
       return { data: queryResultData, error: null };
@@ -52,13 +60,14 @@ function fetchVisualizationData(ref) {
     });
 }
 
-export function fetchReferencedQueries(referencedQueries) {
+// preProcessors: the visualization's `referenced_pre_processors`, if it has been saved.
+export function fetchReferencedQueries(referencedQueries, preProcessors = null) {
   if (!referencedQueries || referencedQueries.length === 0) {
     return Promise.resolve({ results: {}, errors: {} });
   }
 
   const promises = referencedQueries.map((ref) =>
-    fetchVisualizationData(ref).then((result) => ({
+    fetchVisualizationData(ref, preProcessors).then((result) => ({
       alias: ref.alias,
       ...result,
     }))
@@ -81,7 +90,7 @@ export function fetchReferencedQueries(referencedQueries) {
   });
 }
 
-export default function useReferencedQueries(referencedQueries) {
+export default function useReferencedQueries(referencedQueries, preProcessors = null) {
   const [results, setResults] = useState({});
   const [errors, setErrors] = useState({});
   const [loading, setLoading] = useState(false);
@@ -103,7 +112,7 @@ export default function useReferencedQueries(referencedQueries) {
 
     setLoading(true);
 
-    fetchReferencedQueries(referencedQueries).then(({ results: newResults, errors: newErrors }) => {
+    fetchReferencedQueries(referencedQueries, preProcessors).then(({ results: newResults, errors: newErrors }) => {
       setResults(newResults);
       setErrors(newErrors);
       setLoading(false);

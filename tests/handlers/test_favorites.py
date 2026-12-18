@@ -8,7 +8,7 @@ class TestQueryFavoriteResource(BaseTestCase):
         rv = self.make_request("post", "/api/queries/{}/favorite".format(query.id))
         self.assertEqual(rv.status_code, 200)
 
-        rv = self.make_request("get", "/api/queries/{}".format(query.id))
+        rv = self.make_request("post", "/api/queries/{}/view".format(query.id))
         self.assertEqual(rv.json["is_favorite"], True)
 
     def test_duplicate_favorite(self):
@@ -26,7 +26,7 @@ class TestQueryFavoriteResource(BaseTestCase):
         rv = self.make_request("delete", "/api/queries/{}/favorite".format(query.id))
         self.assertEqual(rv.status_code, 200)
 
-        rv = self.make_request("get", "/api/queries/{}".format(query.id))
+        rv = self.make_request("post", "/api/queries/{}/view".format(query.id))
         self.assertEqual(rv.json["is_favorite"], False)
 
 

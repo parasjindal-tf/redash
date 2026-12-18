@@ -5,8 +5,11 @@ import Widget from "./widget";
 import location from "@/services/location";
 import { cloneParameter } from "@/services/parameters";
 import { policy } from "@/services/policy";
+import { currentUser } from "./auth";
 
-export const urlForDashboard = ({ id, slug }) => `dashboards/${id}-${slug}`;
+// Admins open dashboards at dashboards/<id>-<slug>; everyone else at share-dashboard/<id>-<slug>.
+export const urlForDashboard = ({ id, slug }) =>
+  `${currentUser.isAdmin ? "dashboards" : "share-dashboard"}/${id}-${slug}`;
 
 export function collectDashboardFilters(dashboard, queryResults, urlParams) {
   const filters = {};
@@ -166,6 +169,9 @@ const DashboardService = {
     }
     return axios.get(`api/dashboards/${id || slug}`, { params }).then(transformResponse);
   },
+  // For users who aren't admins. folderId is the folder they opened the dashboard from, if any.
+  view: ({ id, folderId }) =>
+    axios.post(`api/dashboards/${id}/view`, { folder_id: folderId || null }).then(transformResponse),
   getByToken: ({ token }) => axios.get(`api/dashboards/public/${token}`).then(transformResponse),
   save: (data) => axios.post(saveOrCreateUrl(data), data).then(transformResponse),
   delete: ({ id }) => axios.delete(`api/dashboards/${id}`).then(transformResponse),

@@ -1,4 +1,4 @@
-import { get, map } from "lodash";
+import { get, includes, map } from "lodash";
 import React from "react";
 import Modal from "antd/lib/modal";
 import SelectItemsDialog from "@/components/SelectItemsDialog";
@@ -8,6 +8,7 @@ import Folder from "@/services/folder";
 import { Query } from "@/services/query";
 import { Dashboard } from "@/services/dashboard";
 import EditFolderDialog from "./EditFolderDialog";
+import SelectFoldersDialog from "./SelectFoldersDialog";
 import SelectFolderDialog from "./SelectFolderDialog";
 
 // Admin-only folder actions. Each returns a promise that resolves once the change is saved.
@@ -64,29 +65,38 @@ export function deleteFolder(folder) {
   });
 }
 
-// Opens the folder picker and moves the given items. Resolves with the destination folder id (null for none).
-export function moveItemsToFolder({ queryIds = [], dashboardIds = [], currentFolderId = null, itemName = null }) {
+// Opens Manage Folders for one query or dashboard and saves the folders ticked. Resolves with the new folder ids.
+// itemType is "queries" or "dashboards".
+export function manageItemFolders({ itemType, item }) {
   return new Promise((resolve) => {
-    SelectFolderDialog.showModal({ selectedFolderId: currentFolderId, itemName }).onClose((folderId) =>
-      Folder.moveItems({ folder_id: folderId, query_ids: queryIds, dashboard_ids: dashboardIds })
-        .then(() => resolve(folderId))
-        .catch(showError("Failed to move to folder."))
+    SelectFoldersDialog.showModal({
+      description: (
+        <React.Fragment>
+          Tick every folder <strong>{item.name}</strong> should be in. It's the same item in each folder, not a copy.
+        </React.Fragment>
+      ),
+      folderIds: item.folder_ids || [],
+    }).onClose((folderIds) =>
+      Folder.setItemFolders({ itemType, id: item.id, folderIds })
+        .then((data) => resolve(data.folder_ids))
+        .catch(showError("Failed to save folders."))
     );
   });
 }
 
-export function removeItemsFromFolder({ queryIds = [], dashboardIds = [] }) {
-  return Folder.moveItems({ folder_id: null, query_ids: queryIds, dashboard_ids: dashboardIds }).catch(
+// Takes queries or dashboards out of this folder only; they stay in their other folders.
+export function removeItemsFromFolder(folder, { queryIds = [], dashboardIds = [] }) {
+  return Folder.removeItems({ id: folder.id, queryIds, dashboardIds }).catch(
     showError("Failed to remove from folder.")
   );
 }
 
-// "Add to this folder": search existing queries or dashboards and move the picked ones into `folder`.
+// "Add": search existing queries or dashboards and add the picked ones to `folder`. Their other folders are kept.
 export function addItemsToFolder(folder, listType) {
   const isQueries = listType === "queries";
   const search = isQueries ? Query.query.bind(Query) : Dashboard.query.bind(Dashboard);
   const renderItem = (item, { isSelected }) => {
-    const alreadyInFolder = item.folder_id === folder.id;
+    const alreadyInFolder = includes(item.folder_ids, folder.id);
     return {
       content: (
         <div className="w-100 d-flex align-items-center">
@@ -106,7 +116,7 @@ export function addItemsToFolder(folder, listType) {
     SelectItemsDialog.showModal({
       dialogTitle: `Add to "${folder.name}"`,
       inputPlaceholder: isQueries ? "Search queries..." : "Search dashboards...",
-      selectedItemsTitle: isQueries ? "Queries to move" : "Dashboards to move",
+      selectedItemsTitle: isQueries ? "Queries to add" : "Dashboards to add",
       searchItems: (searchTerm) => search({ q: searchTerm || undefined, page_size: 50 }).then((data) => data.results),
       renderItem,
       renderStagedItem: (item) => ({
@@ -119,10 +129,10 @@ export function addItemsToFolder(folder, listType) {
       }),
     }).onClose((items) => {
       const ids = map(items, (item) => item.id);
-      return Folder.moveItems({
-        folder_id: folder.id,
-        query_ids: isQueries ? ids : [],
-        dashboard_ids: isQueries ? [] : ids,
+      return Folder.addItems({
+        id: folder.id,
+        queryIds: isQueries ? ids : [],
+        dashboardIds: isQueries ? [] : ids,
       })
         .then(resolve)
         .catch(showError("Failed to add to folder."));

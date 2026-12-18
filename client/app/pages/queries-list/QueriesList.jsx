@@ -9,7 +9,7 @@ import Paginator from "@/components/Paginator";
 import DynamicComponent from "@/components/DynamicComponent";
 import { QueryTagsControl } from "@/components/tags-control/TagsControl";
 import SchedulePhrase from "@/components/queries/SchedulePhrase";
-import { moveItemsToFolder } from "@/components/folders/folderActions";
+import { manageItemFolders } from "@/components/folders/folderActions";
 
 import { wrap as itemsList, ControllerType } from "@/components/items-list/ItemsList";
 import useItemsListExtraActions from "@/components/items-list/hooks/useItemsListExtraActions";
@@ -131,13 +131,9 @@ function QueriesList({ controller }) {
       (text, item) => (
         <Button
           size="small"
-          onClick={() =>
-            moveItemsToFolder({ queryIds: [item.id], currentFolderId: item.folder_id, itemName: item.name }).then(() =>
-              controller.update()
-            )
-          }
+          onClick={() => manageItemFolders({ itemType: "queries", item }).then(() => controller.update())}
         >
-          Move
+          Folders
         </Button>
       ),
       { width: "1%", isAvailable: () => currentUser.isAdmin }

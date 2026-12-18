@@ -185,10 +185,24 @@ The Group page gets a **Permissions** tab next to **Members**, **Data Sources** 
 
 Users without **View SQL** see charts and result tables, but not the SQL. Hiding it on screen isn't enough: the server also stops sending the SQL to them, so it can't be read from the browser's network tab either.
 
+### 9.5 API keys are admin-only
+
+Only admins see API keys:
+- **Their own:** on the account page, a non-admin sees no API Key section and no Regenerate button.
+- **Other users':** on any user's profile page.
+- **Queries':** through **Show API Key** in a query's menu.
+
+The server also leaves the keys out of its responses for non-admins, and refuses to regenerate a user's key for them. A key a non-admin copied earlier keeps working, but only with that user's own (read-only) permissions.
+
+### 9.6 Permissions add up across groups
+
+A user gets every permission from every group they're in, and every user is in `default`. So unticking a permission on one group doesn't take it away from someone who still gets it from `default`. To stop non-admins opening query pages, untick **View queries** on `default` and tick it only on the groups that need it. Dashboards keep working without View queries: chart data only needs **Run and refresh queries**.
+
+Don't take users out of `default` to restrict them. New data sources are given to `default`, so a user outside it loses access to the data behind dashboards, and the dashboards disappear from their folders.
+
 ## 10. Future ideas (not in this version)
 
 - Managing a folder's groups from the folder itself, not only from the Group page.
 - Drag and drop on the Folders page.
-- A combined folder page that shows queries and dashboards together.
 - Applying folder rules to alerts.
 - Per-folder access levels, so a group could edit inside one folder and only view another.

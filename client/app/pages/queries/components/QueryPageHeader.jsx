@@ -131,7 +131,8 @@ export default function QueryPageHeader({
         },
         {
           showAPIKey: {
-            isAvailable: !clientConfig.disablePublicUrls && !queryFlags.isNew,
+            // Only admins see API keys; the server leaves the key out for everyone else.
+            isAvailable: !clientConfig.disablePublicUrls && !queryFlags.isNew && currentUser.isAdmin,
             title: "Show API Key",
             onClick: openApiKeyDialog,
           },

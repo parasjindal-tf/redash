@@ -325,6 +325,14 @@ Without `view_source`, the SQL (`query` / `query_text`) is left out of:
 
 The `query` key is **left out**, not set to an empty string. The client's `parseQuery` then falls back to the saved `options.parameters`, so parameters keep working. Queries still run on the server, so Refresh and parameters keep working. `useQueryFlags.canExecute` treats a missing `query` key as runnable, because Refresh runs the saved query by id. The check lives in `can_view_query_text()` (`redash/permissions.py`). API-key users and code running outside a request are unaffected.
 
+**API keys (admin only)**
+
+`can_view_api_keys()` (`redash/permissions.py`) is true only for admins, and also for code running outside a request:
+- **Users' keys:** `redash/handlers/users.py` uses it for `with_api_key` in every user response. `POST /api/users/<id>/regenerate_api_key` returns 403 for non-admins, including for their own key.
+- **Queries' keys:** `serialize_query` adds `api_key` only when it's true.
+- **Client:** `EditableUserProfile.jsx` shows `ApiKeyForm` to admins only, and the query page's "Show API Key" item is admin-only.
+- **API-key logins:** keys still authenticate, with the owner's own permissions.
+
 **Refresh for read-only users**
 
 `execute_query` lets them refresh. As today, running a saved query with a group that has **view-only** data source access only works when the query's parameters are safe (`query.parameterized.is_safe`, `redash/handlers/query_results.py:272`). Queries with free-text parameters need full data source access. This is unchanged Redash behaviour, and is noted here for admins setting up data source access.

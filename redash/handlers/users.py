@@ -21,7 +21,7 @@ from redash.handlers.base import (
 )
 from redash.handlers.base import order_results as _order_results
 from redash.permissions import (
-    is_admin_or_owner,
+    can_view_api_keys,
     require_admin,
     require_admin_or_owner,
     require_permission,
@@ -181,8 +181,8 @@ class UserRegenerateApiKeyResource(BaseResource):
         user = models.User.get_by_id_and_org(user_id, self.current_org)
         if user.is_disabled:
             abort(404, message="Not found")
-        if not is_admin_or_owner(user_id):
-            abort(403)
+        if not can_view_api_keys():
+            abort(403, message="Only admins can regenerate API keys.")
 
         user.regenerate_api_key()
         models.db.session.commit()
@@ -201,7 +201,7 @@ class UserResource(BaseResource):
 
         self.record_event({"action": "view", "object_id": user_id, "object_type": "user"})
 
-        return user.to_dict(with_api_key=is_admin_or_owner(user_id))
+        return user.to_dict(with_api_key=can_view_api_keys())
 
     def post(self, user_id):  # noqa: C901
         require_admin_or_owner(user_id)
@@ -271,7 +271,7 @@ class UserResource(BaseResource):
             }
         )
 
-        return user.to_dict(with_api_key=is_admin_or_owner(user_id))
+        return user.to_dict(with_api_key=can_view_api_keys())
 
     @require_admin
     def delete(self, user_id):
@@ -293,7 +293,7 @@ class UserResource(BaseResource):
         models.db.session.delete(user)
         models.db.session.commit()
 
-        return user.to_dict(with_api_key=is_admin_or_owner(user_id))
+        return user.to_dict(with_api_key=can_view_api_keys())
 
 
 class UserDisableResource(BaseResource):
@@ -311,7 +311,7 @@ class UserDisableResource(BaseResource):
         user.disable()
         models.db.session.commit()
 
-        return user.to_dict(with_api_key=is_admin_or_owner(user_id))
+        return user.to_dict(with_api_key=can_view_api_keys())
 
     @require_admin
     def delete(self, user_id):
@@ -319,4 +319,4 @@ class UserDisableResource(BaseResource):
         user.enable()
         models.db.session.commit()
 
-        return user.to_dict(with_api_key=is_admin_or_owner(user_id))
+        return user.to_dict(with_api_key=can_view_api_keys())

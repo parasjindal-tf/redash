@@ -11,7 +11,12 @@ from rq.timeouts import JobTimeoutException
 
 from redash import models
 from redash.models.parameterized_query import ParameterizedQuery
-from redash.permissions import can_view_query_text, has_access, view_only
+from redash.permissions import (
+    can_view_api_keys,
+    can_view_query_text,
+    has_access,
+    view_only,
+)
 from redash.serializers.query_result import (
     serialize_query_result,
     serialize_query_result_to_dsv,
@@ -116,7 +121,6 @@ def serialize_query(
         "query": query.query_text,
         "query_hash": query.query_hash,
         "schedule": query.schedule,
-        "api_key": query.api_key,
         "is_archived": query.is_archived,
         "is_draft": query.is_draft,
         "updated_at": query.updated_at,
@@ -128,6 +132,9 @@ def serialize_query(
         "is_safe": query.parameterized.is_safe,
         "folder_id": query.folder_id,
     }
+
+    if can_view_api_keys():
+        d["api_key"] = query.api_key
 
     if with_query_text is None:
         with_query_text = can_view_query_text()

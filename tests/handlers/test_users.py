@@ -215,9 +215,15 @@ class TestUserListGet(BaseTestCase):
 
 
 class TestUserResourceGet(BaseTestCase):
-    def test_returns_api_key_for_your_own_user(self):
-        rv = self.make_request("get", "/api/users/{}".format(self.factory.user.id))
+    def test_returns_api_key_for_your_own_user_when_admin(self):
+        admin = self.factory.create_admin()
+
+        rv = self.make_request("get", "/api/users/{}".format(admin.id), user=admin)
         self.assertIn("api_key", rv.json)
+
+    def test_doesnt_return_api_key_for_your_own_user_when_not_admin(self):
+        rv = self.make_request("get", "/api/users/{}".format(self.factory.user.id))
+        self.assertNotIn("api_key", rv.json)
 
     def test_returns_api_key_for_other_user_when_admin(self):
         other_user = self.factory.user
@@ -565,12 +571,12 @@ class TestUserRegenerateApiKey(BaseTestCase):
         user = models.User.query.get(admin_user.id)
         self.assertNotEqual(orig_api_key, user.api_key)
 
-    def test_user_can_regenerate_api_key_myself(self):
+    def test_non_admin_cannot_regenerate_api_key_myself(self):
         user = self.factory.create_user()
         orig_api_key = user.api_key
 
         rv = self.make_request("post", "/api/users/{}/regenerate_api_key".format(user.id), user=user)
-        self.assertEqual(rv.status_code, 200)
+        self.assertEqual(rv.status_code, 403)
 
         user = models.User.query.get(user.id)
-        self.assertNotEqual(orig_api_key, user.api_key)
+        self.assertEqual(orig_api_key, user.api_key)

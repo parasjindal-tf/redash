@@ -62,6 +62,13 @@ def can_view_query_text():
     return current_user.has_permission("view_source")
 
 
+def can_view_api_keys():
+    """Only admins see API keys: their own, other users' and queries'."""
+    if not has_request_context():
+        return True
+    return current_user.is_authenticated and current_user.has_permission("admin")
+
+
 def require_folder_access(obj, user):
     """A query or dashboard inside a folder is visible to the folder's groups, its creator and admins."""
     if obj.folder is None or user.is_api_user() or obj.user_id == user.id:

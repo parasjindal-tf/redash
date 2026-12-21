@@ -6,10 +6,12 @@ import location from "@/services/location";
 import { cloneParameter } from "@/services/parameters";
 import { policy } from "@/services/policy";
 import { currentUser } from "./auth";
+import { isSharedPage, sharedUrlForDashboard } from "./folder";
 
-// Admins open dashboards at dashboards/<id>-<slug>; everyone else at share-dashboard/<id>-<slug>.
+// Admins open dashboards at dashboards/<id>-<slug>; everyone else, and admins who came from Folders, at
+// share-dashboard/<id>-<slug>.
 export const urlForDashboard = ({ id, slug }) =>
-  `${currentUser.isAdmin ? "dashboards" : "share-dashboard"}/${id}-${slug}`;
+  currentUser.isAdmin && !isSharedPage() ? `dashboards/${id}-${slug}` : sharedUrlForDashboard({ id, slug });
 
 export function collectDashboardFilters(dashboard, queryResults, urlParams) {
   const filters = {};

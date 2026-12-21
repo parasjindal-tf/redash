@@ -23,6 +23,7 @@ import location from "@/services/location";
 
 import { Parameter, createParameter } from "./parameters";
 import { currentUser } from "./auth";
+import { isSharedPage, sharedUrlForQuery } from "./folder";
 import QueryResult from "./query-result";
 import localOptions from "@/lib/localOptions";
 
@@ -145,8 +146,8 @@ export class Query {
   }
 
   getUrl(source, hash) {
-    // The query editor is admin-only, so its URL has no share form.
-    let url = source ? `queries/${this.id}/source` : urlForQuery(this);
+    // The query editor is admin-only, so everyone else gets the query's page instead.
+    let url = source && currentUser.isAdmin ? `queries/${this.id}/source` : urlForQuery(this);
 
     let params = {};
     if (this.getParameters().isRequired()) {
@@ -366,9 +367,9 @@ export class QueryResultError {
   }
 }
 
-// Admins open queries at queries/<id>; everyone else at share-query/<id>.
+// Admins open queries at queries/<id>; everyone else, and admins who came from Folders, at share-query/<id>.
 export function urlForQuery({ id }) {
-  return `${currentUser.isAdmin ? "queries" : "share-query"}/${id}`;
+  return currentUser.isAdmin && !isSharedPage() ? `queries/${id}` : sharedUrlForQuery({ id });
 }
 
 const getQuery = (query) => new Query(query);

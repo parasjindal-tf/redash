@@ -1,7 +1,18 @@
 import { filter, map, sortBy, toLower } from "lodash";
 import { axios } from "@/services/axios";
+import location from "@/services/location";
 
 export const urlForFolder = ({ id, slug }) => `folders/${id}-${slug}`;
+
+// Dashboards and queries opened from the Folders page use these URLs for everyone. The server checks folders
+// for users who aren't admins and lets admins straight through.
+export const sharedUrlForDashboard = ({ id, slug }) => `share-dashboard/${id}-${slug}`;
+export const sharedUrlForQuery = ({ id }) => `share-query/${id}`;
+
+// True on a share-dashboard/share-query page, so links built there keep the shared form (admins included).
+export function isSharedPage() {
+  return /\/share-(dashboard|query)\//.test(location.path);
+}
 
 // "Finance › Reports". `ancestors` only holds folders the user can open.
 export const folderPath = (folder) => [...map(folder.ancestors, (ancestor) => ancestor.name), folder.name].join(" › ");

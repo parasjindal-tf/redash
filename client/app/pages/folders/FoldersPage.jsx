@@ -24,8 +24,8 @@ import localOptions from "@/lib/localOptions";
 
 import { currentUser } from "@/services/auth";
 import { Dashboard } from "@/services/dashboard";
-import { getChildFolders, urlForFolder } from "@/services/folder";
-import { Query, urlForQuery } from "@/services/query";
+import { getChildFolders, sharedUrlForDashboard, sharedUrlForQuery, urlForFolder } from "@/services/folder";
+import { Query } from "@/services/query";
 import routes from "@/services/routes";
 
 import FolderEntryActions from "./components/FolderEntryActions";
@@ -73,7 +73,8 @@ function itemEntries(items) {
     key: `dashboard-${dashboard.id}`,
     type: "dashboard",
     name: dashboard.name,
-    url: dashboard.url,
+    // Everyone, admins included, opens items from Folders with the share URLs.
+    url: sharedUrlForDashboard(dashboard),
     description: "Dashboard",
     owner: dashboard.user.name,
     updatedAt: dashboard.updated_at,
@@ -83,7 +84,7 @@ function itemEntries(items) {
     key: `query-${query.id}`,
     type: "query",
     name: query.name,
-    url: urlForQuery(query),
+    url: sharedUrlForQuery(query),
     description: "Query",
     owner: query.user.name,
     updatedAt: query.updated_at,

@@ -15,7 +15,7 @@ import * as Sidebar from "@/components/items-list/components/Sidebar";
 import ItemsTable, { Columns } from "@/components/items-list/components/ItemsTable";
 import useItemsListExtraActions from "@/components/items-list/hooks/useItemsListExtraActions";
 import CreateDashboardDialog from "@/components/dashboards/CreateDashboardDialog";
-import { manageItemFolders } from "@/components/folders/folderActions";
+import ManageFoldersButton from "@/components/folders/ManageFoldersButton";
 import Layout from "@/components/layouts/ContentWithSidebar";
 
 import { Dashboard } from "@/services/dashboard";
@@ -93,14 +93,7 @@ function DashboardList({ controller }) {
   usedListColumns = [
     ...usedListColumns,
     Columns.custom(
-      (text, item) => (
-        <Button
-          size="small"
-          onClick={() => manageItemFolders({ itemType: "dashboards", item }).then(() => controller.update())}
-        >
-          Folders
-        </Button>
-      ),
+      (text, item) => <ManageFoldersButton itemType="dashboards" item={item} onChange={() => controller.update()} />,
       { width: "1%", isAvailable: () => currentUser.isAdmin }
     ),
   ];

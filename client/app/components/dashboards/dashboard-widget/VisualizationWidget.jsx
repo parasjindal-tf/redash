@@ -6,6 +6,7 @@ import cx from "classnames";
 import Menu from "antd/lib/menu";
 import HtmlContent from "@redash/viz/lib/components/HtmlContent";
 import { currentUser } from "@/services/auth";
+import { isSharedPage } from "@/services/folder";
 import recordEvent from "@/services/recordEvent";
 import { formatDateTime } from "@/lib/utils";
 import Link from "@/components/Link";
@@ -87,7 +88,8 @@ function visualizationWidgetMenuOptions({ widget, canEditDashboard, onParameters
     (canViewQuery || canEditParameters) && <Menu.Divider key="divider" />,
     canViewQuery && (
       <Menu.Item key="view_query">
-        <Link href={widget.getQuery().getUrl(true, widget.visualization.id)}>View Query</Link>
+        {/* On a shared dashboard (opened from Folders) this opens the shared query page, not the editor. */}
+        <Link href={widget.getQuery().getUrl(!isSharedPage(), widget.visualization.id)}>View Query</Link>
       </Menu.Item>
     ),
     canEditParameters && (

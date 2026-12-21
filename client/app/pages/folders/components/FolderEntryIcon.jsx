@@ -2,12 +2,12 @@ import React from "react";
 import PropTypes from "prop-types";
 import cx from "classnames";
 import CodeOutlinedIcon from "@ant-design/icons/CodeOutlined";
-import DashboardOutlinedIcon from "@ant-design/icons/DashboardOutlined";
+import BarChartOutlinedIcon from "@ant-design/icons/BarChartOutlined";
 import FolderFilledIcon from "@ant-design/icons/FolderFilled";
 
 export const ENTRY_TYPES = {
   folder: { title: "Folder", Icon: FolderFilledIcon },
-  dashboard: { title: "Dashboard", Icon: DashboardOutlinedIcon },
+  dashboard: { title: "Dashboard", Icon: BarChartOutlinedIcon },
   query: { title: "Query", Icon: CodeOutlinedIcon },
 };
 

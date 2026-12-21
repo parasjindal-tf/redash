@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useRef } from "react";
 import cx from "classnames";
-import Button from "antd/lib/button";
 
 import routeWithUserSession from "@/components/ApplicationArea/routeWithUserSession";
 import Link from "@/components/Link";
@@ -9,7 +8,7 @@ import Paginator from "@/components/Paginator";
 import DynamicComponent from "@/components/DynamicComponent";
 import { QueryTagsControl } from "@/components/tags-control/TagsControl";
 import SchedulePhrase from "@/components/queries/SchedulePhrase";
-import { manageItemFolders } from "@/components/folders/folderActions";
+import ManageFoldersButton from "@/components/folders/ManageFoldersButton";
 
 import { wrap as itemsList, ControllerType } from "@/components/items-list/ItemsList";
 import useItemsListExtraActions from "@/components/items-list/hooks/useItemsListExtraActions";
@@ -128,14 +127,7 @@ function QueriesList({ controller }) {
   usedListColumns = [
     ...usedListColumns,
     Columns.custom(
-      (text, item) => (
-        <Button
-          size="small"
-          onClick={() => manageItemFolders({ itemType: "queries", item }).then(() => controller.update())}
-        >
-          Folders
-        </Button>
-      ),
+      (text, item) => <ManageFoldersButton itemType="queries" item={item} onChange={() => controller.update()} />,
       { width: "1%", isAvailable: () => currentUser.isAdmin }
     ),
   ];

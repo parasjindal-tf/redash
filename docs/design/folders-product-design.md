@@ -87,13 +87,14 @@ What a group can do is set **per group** with permission checkboxes; see [Sectio
 - The top of the Folders page (`/folders`) shows **only the top-level folders**. Dashboards and queries that aren't in any folder are still found on the normal Dashboards and Queries pages.
 - Opening a folder shows its **sub-folders first**, then the **dashboards and queries directly inside it**, sorted by name. A path bar at the top, for example `Folders › Finance › Reports`, links back to each level.
 - Two views, with the choice remembered per browser:
-  - **Icons** (default): a grid of large tiles. Folders are yellow folder icons, dashboards have a dashboard (gauge) icon and queries a code icon. Names longer than two lines are cut off, and the full name shows on hover.
+  - **Icons** (default): a grid of large tiles. Folders are yellow folder icons, dashboards have a bar-chart icon and queries a code icon. Names longer than two lines are cut off, and the full name shows on hover.
   - **List**: a table with Name, Type, Created By and Updated columns, sortable by name, type and date.
 - A **search box** filters what's shown in the current folder (or the top-level folders) by name.
 - **Links to folders** look like dashboard links: `/folders/42-reports`. Only the number is used to find the folder, so renaming it doesn't break links that were already shared.
 - **Dashboard and query addresses.** Folders never appear in them, and adding or removing an item's folders doesn't change them.
-  - Admins: `/dashboards/5-sales` and `/queries/12`, as today.
-  - Everyone else: `/share-dashboard/5-sales` and `/share-query/12`, with the same id and name part.
+  - **Opened from the Folders page, for everyone (admins too):** `/share-dashboard/5-sales` and `/share-query/12`. The app sends the folder the user came from; for admins the server skips every check. While on one of these pages, links stay in this form, for example "View Query" on a chart opens `/share-query/...`.
+  - **Admins anywhere else** (Dashboards and Queries lists, search, editing): `/dashboards/5-sales` and `/queries/12`, as today. The query editor `/queries/12/source` is admin-only.
+  - **Everyone else** always gets `/share-...` links, with the same id and name part.
   - Each role can only use its own form. A non-admin who opens an admin address, for example a link an admin copied or a link in an alert email, sees "You don't have access" and needs the `/share-...` link instead. Admins can open both forms.
 - **Folder path above the title.** A dashboard or query page shows a small folder path above its title, such as `Folders › Finance › Reports`, linking to each folder:
   - if the user came from a folder, the path shows **that** folder
@@ -119,7 +120,7 @@ Because an item can be in several folders, admins **add** items to folders and *
 1. **Inside a folder on the Folders page:**
    - An **Add** button (Dashboards… / Queries…) opens a dialog where the admin searches existing dashboards or queries, picks one or more, and adds them to this folder. Their other folders are kept.
    - Each dashboard or query tile has a **⋯** menu with **Manage Folders** and **Remove from this folder**, which leaves it in its other folders.
-2. **On the Queries and Dashboards lists:** each row has a **Folders** button that opens Manage Folders.
+2. **On the Queries and Dashboards lists:** each row has a **Manage Folders** button (folder icon). Hovering it says how many folders the item is in, for example "In 2 folders. Choose which folders this dashboard is in."
 3. **On a query or dashboard page:** a **Manage Folders** option in the page's menu.
 
 **Manage Folders** dialog:

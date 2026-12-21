@@ -1,4 +1,4 @@
-import { isEqual, extend, map, sortBy, findIndex, filter, pick, omit } from "lodash";
+import { isEqual, extend, map, sortBy, findIndex, filter, pick, omit, includes, every, has } from "lodash";
 import React, { useState, useMemo, useRef, useEffect } from "react";
 import PropTypes from "prop-types";
 import Modal from "antd/lib/modal";
@@ -27,6 +27,9 @@ import ReferencedQueriesEditor from "./ReferencedQueriesEditor";
 import useReferencedQueries from "./useReferencedQueries";
 
 import "./EditVisualizationDialog.less";
+
+// Visualizations whose options hold per-column settings (order, visibility, format) keyed by data columns
+const COLUMN_OPTIONS_TYPES = ["TABLE", "DETAILS"];
 
 function updateQueryVisualizations(query, visualization) {
   const index = findIndex(query.visualizations, (v) => v.id === visualization.id);
@@ -92,7 +95,14 @@ function EditVisualizationDialog({ dialog, visualization, query, queryResult }) 
 
   const defaultState = useMemo(() => {
     const config = visualization ? registeredVisualizations[visualization.type] : getDefaultVisualization();
-    const options = config.getOptions(isNew ? {} : visualization.options, data);
+    // Column-based options must be matched against the preprocessor output, not the raw query result
+    // (otherwise settings of columns produced by the preprocessor are dropped). Keep saved options as-is
+    // here - they are normalized once the preprocessed data is ready (see effect below).
+    const deferNormalization =
+      !isNew && includes(COLUMN_OPTIONS_TYPES, config.type) && visualization.options.preProcessorCode;
+    const options = deferNormalization
+      ? visualization.options
+      : config.getOptions(isNew ? {} : visualization.options, data);
     return {
       type: config.type,
       name: isNew ? config.name : visualization.name,
@@ -105,6 +115,8 @@ function EditVisualizationDialog({ dialog, visualization, query, queryResult }) 
   const [name, setName] = useState(defaultState.name);
   const [nameChanged, setNameChanged] = useState(false);
   const [options, setOptions] = useState(defaultState.options);
+  const [originalOptions, setOriginalOptions] = useState(defaultState.originalOptions);
+  const optionsTouchedRef = useRef(false);
 
   const [saveInProgress, setSaveInProgress] = useState(false);
   const [preprocessorDraft, setPreprocessorDraft] = useState(
@@ -112,29 +124,49 @@ function EditVisualizationDialog({ dialog, visualization, query, queryResult }) 
   );
   const [preprocessorExpanded, setPreprocessorExpanded] = useState(false);
 
-  const { referencedQueries: refQueryData } = useReferencedQueries(
-    options ? options.referencedQueries : null
-  );
+  const referencedQueries = options ? options.referencedQueries : null;
+  const preProcessorCode = options ? options.preProcessorCode : null;
 
-  const processedData = useMemo(() => {
-    if (!options || !options.preProcessorCode) return filteredData;
+  const {
+    referencedQueries: refQueryData,
+    referencedQueryErrors: refQueryErrors,
+    loading: refQueriesLoading,
+  } = useReferencedQueries(referencedQueries);
+
+  // Referenced queries are fetched asynchronously - until every alias has a result (or an error)
+  // the preprocessor output is not final
+  const refQueriesReady =
+    !refQueriesLoading &&
+    every(referencedQueries || [], (ref) => has(refQueryData, ref.alias) || has(refQueryErrors, ref.alias));
+
+  const { processedData, processedDataReady } = useMemo(() => {
+    if (!preProcessorCode) return { processedData: filteredData, processedDataReady: true };
     try {
       // eslint-disable-next-line no-new-func
-      const fn = new Function(
-        "data",
-        "queries",
-        options.preProcessorCode + "\nreturn preprocess(data, queries);"
-      );
-      const result = fn(
-        { columns: filteredData.columns, rows: [...filteredData.rows] },
-        refQueryData || {}
-      );
-      if (result && result.columns && result.rows) return result;
+      const fn = new Function("data", "queries", preProcessorCode + "\nreturn preprocess(data, queries);");
+      const result = fn({ columns: filteredData.columns, rows: [...filteredData.rows] }, refQueryData || {});
+      if (result && result.columns && result.rows) {
+        return { processedData: result, processedDataReady: refQueriesReady };
+      }
     } catch (e) {
       // fall through on error
     }
-    return filteredData;
-  }, [filteredData, options, refQueryData]);
+    // Preprocessor failed - fall back to raw data, but don't treat it as final
+    return { processedData: filteredData, processedDataReady: false };
+  }, [filteredData, preProcessorCode, refQueryData, refQueriesReady]);
+
+  // Match column options against the preprocessed data whenever it changes
+  // (dialog opened, preprocessor applied, referenced queries loaded, filters changed)
+  useEffect(() => {
+    if (!includes(COLUMN_OPTIONS_TYPES, type) || !processedDataReady) return;
+    const normalized = registeredVisualizations[type].getOptions(options, processedData);
+    if (isEqual(normalized, options)) return;
+    setOptions(normalized);
+    if (!optionsTouchedRef.current) {
+      // Not a user change - don't mark the dialog dirty
+      setOriginalOptions(normalized);
+    }
+  }, [type, processedData, processedDataReady]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (errorHandlerRef.current) {
@@ -143,6 +175,7 @@ function EditVisualizationDialog({ dialog, visualization, query, queryResult }) 
   }, [data, options]);
 
   function onTypeChanged(newType) {
+    optionsTouchedRef.current = true;
     setType(newType);
 
     const config = registeredVisualizations[newType];
@@ -159,7 +192,10 @@ function EditVisualizationDialog({ dialog, visualization, query, queryResult }) 
   }
 
   function onOptionsChanged(newOptions) {
-    const needsNormalization = type === "TABLE" || type === "DETAILS";
+    optionsTouchedRef.current = true;
+    // Normalizing against non-final data (preprocessor failed / referenced queries still loading)
+    // would drop settings of preprocessor-produced columns; the effect above normalizes once data is ready
+    const needsNormalization = includes(COLUMN_OPTIONS_TYPES, type) && processedDataReady;
     if (needsNormalization) {
       const config = registeredVisualizations[type];
       setOptions(config.getOptions(newOptions, processedData));
@@ -187,7 +223,7 @@ function EditVisualizationDialog({ dialog, visualization, query, queryResult }) 
   }
 
   function dismiss() {
-    const optionsChanged = !isEqual(options, defaultState.originalOptions);
+    const optionsChanged = !isEqual(options, originalOptions);
     confirmDialogClose(nameChanged || optionsChanged)
       .then(dialog.dismiss)
       .catch(() => {});
@@ -295,7 +331,12 @@ function EditVisualizationDialog({ dialog, visualization, query, queryResult }) 
                   backgroundColor: preprocessorDraft !== (options.preProcessorCode || "") ? "#52c41a" : undefined,
                   borderColor: preprocessorDraft !== (options.preProcessorCode || "") ? "#52c41a" : undefined,
                 }}
-                onClick={() => onOptionsChanged({ ...options, preProcessorCode: preprocessorDraft })}
+                onClick={() => {
+                  // Don't normalize here - current processedData is the output of the previous code.
+                  // The effect re-normalizes columns once the new code has run.
+                  optionsTouchedRef.current = true;
+                  setOptions({ ...options, preProcessorCode: preprocessorDraft });
+                }}
               >
                 Apply Preprocessor
               </Button>

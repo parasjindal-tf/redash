@@ -269,15 +269,24 @@ class Factory:
 
         return data_source
 
+    @staticmethod
+    def _put_in_folders(item, folders):
+        if folders:
+            item.set_folders(folders)
+            db.session.commit()
+        return item
+
     def create_dashboard(self, **kwargs):
         args = {"user": self.user, "org": self.org}
         args.update(kwargs)
-        return dashboard_factory.create(**args)
+        folders = args.pop("folders", [])
+        return self._put_in_folders(dashboard_factory.create(**args), folders)
 
     def create_query(self, **kwargs):
         args = {"user": self.user, "data_source": self.data_source, "org": self.org}
         args.update(kwargs)
-        return query_factory.create(**args)
+        folders = args.pop("folders", [])
+        return self._put_in_folders(query_factory.create(**args), folders)
 
     def create_query_with_params(self, **kwargs):
         args = {"user": self.user, "data_source": self.data_source, "org": self.org}
@@ -331,3 +340,14 @@ class Factory:
         args = {"user": self.user, "org": self.org}
         args.update(kwargs)
         return query_snippet_factory.create(**args)
+
+    def create_folder(self, **kwargs):
+        args = {"name": "Folder", "parent": None, "org": self.org, "user": self.user}
+        args.update(kwargs)
+        groups = args.pop("groups", [])
+
+        folder = redash.models.Folder.create(**args)
+        for group in groups:
+            folder.add_group(group)
+        db.session.commit()
+        return folder

@@ -4,6 +4,7 @@ classes we have. This will ensure cleaner code and better
 separation of concerns.
 """
 
+from flask import has_request_context
 from flask_login import current_user
 from funcy import project
 from rq.job import JobStatus
@@ -11,7 +12,12 @@ from rq.timeouts import JobTimeoutException
 
 from redash import models
 from redash.models.parameterized_query import ParameterizedQuery
-from redash.permissions import has_access, view_only
+from redash.permissions import (
+    can_view_api_keys,
+    can_view_query_text,
+    has_access,
+    view_only,
+)
 from redash.serializers.query_result import (
     serialize_query_result,
     serialize_query_result_to_dsv,
@@ -69,18 +75,30 @@ class Serializer:
     pass
 
 
+def add_folder_ids(model, results):
+    """Adds each item's `folder_ids`: the folders the current user can open, in the order it was added to them."""
+    if not has_request_context() or not current_user.is_authenticated:
+        return
+    folder_ids = models.Folder.folder_ids_by_item(model, [item["id"] for item in results], current_user.group_ids)
+    for item in results:
+        item["folder_ids"] = folder_ids.get(item["id"], [])
+
+
 class QuerySerializer(Serializer):
     def __init__(self, object_or_list, **kwargs):
         self.object_or_list = object_or_list
         self.options = kwargs
+        self.options.setdefault("with_query_text", can_view_query_text())
 
     def serialize(self):
         if isinstance(self.object_or_list, models.Query):
             result = serialize_query(self.object_or_list, **self.options)
+            add_folder_ids(models.Query, [result])
             if self.options.get("with_favorite_state", True) and not current_user.is_api_user():
                 result["is_favorite"] = models.Favorite.is_favorite(current_user.id, self.object_or_list)
         else:
             result = [serialize_query(query, **self.options) for query in self.object_or_list]
+            add_folder_ids(models.Query, result)
             if self.options.get("with_favorite_state", True):
                 queries = list(self.object_or_list)
                 favorites = models.Favorite.query.filter(
@@ -105,6 +123,7 @@ def serialize_query(
     with_visualizations=False,
     with_user=True,
     with_last_modified_by=True,
+    with_query_text=None,
 ):
     d = {
         "id": query.id,
@@ -114,7 +133,6 @@ def serialize_query(
         "query": query.query_text,
         "query_hash": query.query_hash,
         "schedule": query.schedule,
-        "api_key": query.api_key,
         "is_archived": query.is_archived,
         "is_draft": query.is_draft,
         "updated_at": query.updated_at,
@@ -125,6 +143,15 @@ def serialize_query(
         "tags": query.tags or [],
         "is_safe": query.parameterized.is_safe,
     }
+
+    if can_view_api_keys():
+        d["api_key"] = query.api_key
+
+    if with_query_text is None:
+        with_query_text = can_view_query_text()
+    if not with_query_text:
+        # Leave the key out (not empty) so the client falls back to the saved parameter list.
+        d.pop("query")
 
     if with_user:
         d["user"] = query.user.to_dict()
@@ -161,10 +188,33 @@ def serialize_visualization(object, with_query=True):
         "created_at": object.created_at,
     }
 
+    referenced_pre_processors = serialize_referenced_pre_processors(object.options)
+    if referenced_pre_processors is not None:
+        d["referenced_pre_processors"] = referenced_pre_processors
+
     if with_query:
         d["query"] = serialize_query(object.query_rel)
 
     return d
+
+
+def serialize_referenced_pre_processors(options):
+    """
+    {visualization id: pre-processor code} for the visualizations a multi-query chart references, or None.
+    The chart needs this code, and users who aren't admins can't fetch the referenced queries themselves.
+    """
+    visualization_ids = [
+        ref.get("visualizationId")
+        for ref in (options or {}).get("referencedQueries") or []
+        if isinstance(ref, dict) and ref.get("visualizationId")
+    ]
+    if not visualization_ids:
+        return None
+
+    visualizations = models.Visualization.query.filter(models.Visualization.id.in_(visualization_ids))
+    return {
+        visualization.id: (visualization.options or {}).get("preProcessorCode") for visualization in visualizations
+    }
 
 
 def serialize_widget(object):
@@ -268,10 +318,12 @@ class DashboardSerializer(Serializer):
     def serialize(self):
         if isinstance(self.object_or_list, models.Dashboard):
             result = serialize_dashboard(self.object_or_list, **self.options)
+            add_folder_ids(models.Dashboard, [result])
             if self.options.get("with_favorite_state", True) and not current_user.is_api_user():
                 result["is_favorite"] = models.Favorite.is_favorite(current_user.id, self.object_or_list)
         else:
             result = [serialize_dashboard(obj, **self.options) for obj in self.object_or_list]
+            add_folder_ids(models.Dashboard, result)
             if self.options.get("with_favorite_state", True):
                 dashboards = list(self.object_or_list)
                 favorites = models.Favorite.query.filter(

@@ -6,11 +6,19 @@ from redash.handlers.base import BaseResource, get_object_or_404
 from redash.permissions import require_admin, require_permission
 
 
+def validate_permissions(permissions):
+    if not isinstance(permissions, list) or any(p not in models.Group.ALL_PERMISSIONS for p in permissions):
+        abort(400, message="Unknown permission.")
+    return [p for p in models.Group.ALL_PERMISSIONS if p in permissions]
+
+
 class GroupListResource(BaseResource):
     @require_admin
     def post(self):
         name = request.json["name"]
         group = models.Group(name=name, org=self.current_org)
+        if "permissions" in request.json:
+            group.permissions = validate_permissions(request.json["permissions"])
         models.db.session.add(group)
         models.db.session.commit()
 
@@ -34,13 +42,31 @@ class GroupResource(BaseResource):
     def post(self, group_id):
         group = models.Group.get_by_id_and_org(group_id, self.current_org)
 
-        if group.type == models.Group.BUILTIN_GROUP:
-            abort(400, message="Can't modify built-in groups.")
+        if "name" in request.json and request.json["name"] != group.name:
+            if group.type == models.Group.BUILTIN_GROUP:
+                abort(400, message="Can't modify built-in groups.")
+            group.name = request.json["name"]
 
-        group.name = request.json["name"]
+        permissions_changed = "permissions" in request.json and set(request.json["permissions"]) != set(
+            group.permissions
+        )
+        if permissions_changed:
+            if "admin" in group.permissions:
+                abort(400, message="Admin group permissions can't be changed.")
+            group.permissions = validate_permissions(request.json["permissions"])
+
         models.db.session.commit()
 
         self.record_event({"action": "edit", "object_id": group.id, "object_type": "group"})
+        if permissions_changed:
+            self.record_event(
+                {
+                    "action": "change_permissions",
+                    "object_id": group.id,
+                    "object_type": "group",
+                    "permissions": group.permissions,
+                }
+            )
 
         return group.to_dict()
 
@@ -191,5 +217,56 @@ class GroupDataSourceResource(BaseResource):
                 "object_id": group_id,
                 "object_type": "group",
                 "member_id": data_source.id,
+            }
+        )
+
+
+class GroupFolderListResource(BaseResource):
+    @require_admin
+    def post(self, group_id):
+        folder = get_object_or_404(models.Folder.get_by_id_and_org, request.json["folder_id"], self.current_org)
+        group = get_object_or_404(models.Group.get_by_id_and_org, group_id, self.current_org)
+
+        if models.FolderGroup.query.filter_by(folder=folder, group=group).first() is None:
+            folder.add_group(group)
+            models.db.session.commit()
+
+        self.record_event(
+            {
+                "action": "add_folder",
+                "object_id": group_id,
+                "object_type": "group",
+                "member_id": folder.id,
+            }
+        )
+
+        return folder.to_dict()
+
+    @require_admin
+    def get(self, group_id):
+        group = get_object_or_404(models.Group.get_by_id_and_org, group_id, self.current_org)
+
+        folders = models.Folder.query.join(models.FolderGroup).filter(models.FolderGroup.group == group)
+
+        self.record_event({"action": "list", "object_id": group_id, "object_type": "group"})
+
+        return [folder.to_dict() for folder in folders.order_by(models.Folder.path)]
+
+
+class GroupFolderResource(BaseResource):
+    @require_admin
+    def delete(self, group_id, folder_id):
+        folder = get_object_or_404(models.Folder.get_by_id_and_org, folder_id, self.current_org)
+        group = get_object_or_404(models.Group.get_by_id_and_org, group_id, self.current_org)
+
+        folder.remove_group(group)
+        models.db.session.commit()
+
+        self.record_event(
+            {
+                "action": "remove_folder",
+                "object_id": group_id,
+                "object_type": "group",
+                "member_id": folder.id,
             }
         )

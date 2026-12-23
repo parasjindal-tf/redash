@@ -13,6 +13,9 @@ const Group = {
   addDataSource: ({ id }, data) => axios.post(`api/groups/${id}/data_sources`, data),
   removeDataSource: ({ id, dataSourceId }) => axios.delete(`api/groups/${id}/data_sources/${dataSourceId}`),
   updateDataSource: ({ id, dataSourceId }, data) => axios.post(`api/groups/${id}/data_sources/${dataSourceId}`, data),
+  folders: ({ id }) => axios.get(`api/groups/${id}/folders`),
+  addFolder: ({ id }, data) => axios.post(`api/groups/${id}/folders`, data),
+  removeFolder: ({ id, folderId }) => axios.delete(`api/groups/${id}/folders/${folderId}`),
 };
 
 export default Group;

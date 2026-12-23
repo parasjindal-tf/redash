@@ -11,6 +11,7 @@ import settingsMenu from "@/services/settingsMenu";
 import logoUrl from "@/assets/images/redash_icon_small.png";
 
 import DesktopOutlinedIcon from "@ant-design/icons/DesktopOutlined";
+import FolderOutlinedIcon from "@ant-design/icons/FolderOutlined";
 import CodeOutlinedIcon from "@ant-design/icons/CodeOutlined";
 import AlertOutlinedIcon from "@ant-design/icons/AlertOutlined";
 import PlusOutlinedIcon from "@ant-design/icons/PlusOutlined";
@@ -28,11 +29,27 @@ function NavbarSection({ children, ...props }) {
   );
 }
 
+const ROUTES_SHOWING_FOLDERS_TO_NON_ADMINS = [
+  "Home",
+  "Dashboards.List",
+  "Dashboards.Favorites",
+  "Dashboards.My",
+  "Queries.List",
+  "Queries.Favorites",
+  "Queries.Archived",
+  "Queries.My",
+];
+
 function useNavbarActiveState() {
   const currentRoute = useCurrentRoute();
 
   return useMemo(
     () => ({
+      folders:
+        // Shared dashboards and queries are opened from folders.
+        includes(["Folders.List", "Folders.View", "Dashboards.Shared", "Queries.Shared"], currentRoute.id) ||
+        // Non-admins are shown the Folders page on Home and on the Dashboards/Queries list routes.
+        (!currentUser.isAdmin && includes(ROUTES_SHOWING_FOLDERS_TO_NON_ADMINS, currentRoute.id)),
       dashboards: includes(
         [
           "Dashboards.List",
@@ -69,7 +86,7 @@ export default function DesktopNavbar() {
 
   const canCreateQuery = currentUser.hasPermission("create_query");
   const canCreateDashboard = currentUser.hasPermission("create_dashboard");
-  const canCreateAlert = currentUser.hasPermission("list_alerts");
+  const canCreateAlert = currentUser.hasPermission("create_alert");
 
   return (
     <nav className="desktop-navbar">
@@ -82,7 +99,17 @@ export default function DesktopNavbar() {
       </NavbarSection>
 
       <NavbarSection>
-        {currentUser.hasPermission("list_dashboards") && (
+        {(currentUser.isAdmin ||
+          currentUser.hasPermission("list_dashboards") ||
+          currentUser.hasPermission("view_query")) && (
+          <Menu.Item key="folders" className={activeState.folders ? "navbar-active-item" : null}>
+            <Link href="folders">
+              <FolderOutlinedIcon aria-label="Folders navigation button" />
+              <span className="desktop-navbar-label">Folders</span>
+            </Link>
+          </Menu.Item>
+        )}
+        {currentUser.isAdmin && (
           <Menu.Item key="dashboards" className={activeState.dashboards ? "navbar-active-item" : null}>
             <Link href="dashboards">
               <DesktopOutlinedIcon aria-label="Dashboard navigation button" />
@@ -90,7 +117,7 @@ export default function DesktopNavbar() {
             </Link>
           </Menu.Item>
         )}
-        {currentUser.hasPermission("view_query") && (
+        {currentUser.isAdmin && (
           <Menu.Item key="queries" className={activeState.queries ? "navbar-active-item" : null}>
             <Link href="queries">
               <CodeOutlinedIcon aria-label="Queries navigation button" />

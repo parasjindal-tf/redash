@@ -8,6 +8,7 @@ import Paginator from "@/components/Paginator";
 import DynamicComponent from "@/components/DynamicComponent";
 import { QueryTagsControl } from "@/components/tags-control/TagsControl";
 import SchedulePhrase from "@/components/queries/SchedulePhrase";
+import ManageFoldersButton from "@/components/folders/ManageFoldersButton";
 
 import { wrap as itemsList, ControllerType } from "@/components/items-list/ItemsList";
 import useItemsListExtraActions from "@/components/items-list/hooks/useItemsListExtraActions";
@@ -23,6 +24,7 @@ import { Query } from "@/services/query";
 import { clientConfig, currentUser } from "@/services/auth";
 import location from "@/services/location";
 import routes from "@/services/routes";
+import { renderForAdminsOrFolders } from "@/pages/folders/FoldersPage";
 
 import QueriesListEmptyState from "./QueriesListEmptyState";
 
@@ -122,6 +124,13 @@ function QueriesList({ controller }) {
       Columns.dateTime.sortable({ title: "Starred At", field: "starred_at", width: "1%" }),
     ];
   }
+  usedListColumns = [
+    ...usedListColumns,
+    Columns.custom(
+      (text, item) => <ManageFoldersButton itemType="queries" item={item} onChange={() => controller.update()} />,
+      { width: "1%", isAvailable: () => currentUser.isAdmin }
+    ),
+  ];
   const {
     areExtraActionsAvailable,
     listColumns: tableColumns,
@@ -222,7 +231,7 @@ routes.register(
   routeWithUserSession({
     path: "/queries",
     title: "Queries",
-    render: (pageProps) => <QueriesListPage {...pageProps} currentPage="all" />,
+    render: renderForAdminsOrFolders((pageProps) => <QueriesListPage {...pageProps} currentPage="all" />),
   })
 );
 routes.register(
@@ -230,7 +239,9 @@ routes.register(
   routeWithUserSession({
     path: "/queries/favorites",
     title: "Favorite Queries",
-    render: (pageProps) => <QueriesListPage {...pageProps} currentPage="favorites" orderByField="starred_at" />,
+    render: renderForAdminsOrFolders((pageProps) => (
+      <QueriesListPage {...pageProps} currentPage="favorites" orderByField="starred_at" />
+    )),
   })
 );
 routes.register(
@@ -238,7 +249,7 @@ routes.register(
   routeWithUserSession({
     path: "/queries/archive",
     title: "Archived Queries",
-    render: (pageProps) => <QueriesListPage {...pageProps} currentPage="archive" />,
+    render: renderForAdminsOrFolders((pageProps) => <QueriesListPage {...pageProps} currentPage="archive" />),
   })
 );
 routes.register(
@@ -246,6 +257,6 @@ routes.register(
   routeWithUserSession({
     path: "/queries/my",
     title: "My Queries",
-    render: (pageProps) => <QueriesListPage {...pageProps} currentPage="my" />,
+    render: renderForAdminsOrFolders((pageProps) => <QueriesListPage {...pageProps} currentPage="my" />),
   })
 );

@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { UserProfile } from "@/components/proptypes";
+import { currentUser } from "@/services/auth";
 
 import UserInfoForm from "./UserInfoForm";
 import ApiKeyForm from "./ApiKeyForm";
@@ -21,7 +22,8 @@ export default function EditableUserProfile(props) {
       <UserInfoForm user={user} onChange={setUser} />
       {!user.isDisabled && (
         <React.Fragment>
-          <ApiKeyForm user={user} onChange={setUser} />
+          {/* Only admins see and regenerate API keys, including their own. */}
+          {currentUser.isAdmin && <ApiKeyForm user={user} onChange={setUser} />}
           <hr />
           <PasswordForm user={user} />
         </React.Fragment>

@@ -172,7 +172,11 @@ class User(TimestampMixin, db.Model, BelongsToOrgMixin, UserMixin, PermissionsCh
     @property
     def permissions(self):
         # TODO: this should be cached.
-        return list(itertools.chain(*[g.permissions for g in Group.query.filter(Group.id.in_(self.group_ids))]))
+        permissions = list(itertools.chain(*[g.permissions for g in Group.query.filter(Group.id.in_(self.group_ids))]))
+        if "admin" in permissions:
+            # Admins always have every regular permission, so group settings can't lock them out.
+            permissions = permissions + [p for p in Group.ALL_PERMISSIONS if p not in permissions]
+        return permissions
 
     @classmethod
     def get_by_org(cls, org):
@@ -244,20 +248,25 @@ class User(TimestampMixin, db.Model, BelongsToOrgMixin, UserMixin, PermissionsCh
 
 @generic_repr("id", "name", "type", "org_id")
 class Group(db.Model, BelongsToOrgMixin):
-    DEFAULT_PERMISSIONS = [
-        "create_dashboard",
-        "create_query",
-        "edit_dashboard",
-        "edit_query",
+    # Every permission an admin can grant to a group (admin permissions excluded).
+    ALL_PERMISSIONS = [
         "view_query",
         "view_source",
         "execute_query",
-        "list_users",
+        "create_query",
+        "edit_query",
         "schedule_query",
         "list_dashboards",
+        "create_dashboard",
+        "edit_dashboard",
         "list_alerts",
+        "create_alert",
+        "create_snippet",
+        "list_users",
         "list_data_sources",
     ]
+    DEFAULT_PERMISSIONS = ALL_PERMISSIONS
+    READ_ONLY_PERMISSIONS = ["view_query", "execute_query", "list_dashboards"]
     ADMIN_PERMISSIONS = ["admin", "super_admin"]
 
     BUILTIN_GROUP = "builtin"
@@ -265,6 +274,7 @@ class Group(db.Model, BelongsToOrgMixin):
 
     id = primary_key("Group")
     data_sources = db.relationship("DataSourceGroup", back_populates="group", cascade="all")
+    folders = db.relationship("FolderGroup", back_populates="group", cascade="all")
     org_id = Column(key_type("Organization"), db.ForeignKey("organizations.id"))
     org = db.relationship("Organization", back_populates="groups")
     type = Column(db.String(255), default=REGULAR_GROUP)

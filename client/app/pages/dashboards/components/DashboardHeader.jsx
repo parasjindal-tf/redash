@@ -10,10 +10,11 @@ import Modal from "antd/lib/modal";
 import Tooltip from "@/components/Tooltip";
 import FavoritesControl from "@/components/FavoritesControl";
 import EditInPlace from "@/components/EditInPlace";
+import ItemFolderBreadcrumb from "@/components/folders/ItemFolderBreadcrumb";
 import PlainButton from "@/components/PlainButton";
 import { DashboardTagsControl } from "@/components/tags-control/TagsControl";
 import getTags from "@/services/getTags";
-import { clientConfig } from "@/services/auth";
+import { clientConfig, currentUser } from "@/services/auth";
 import { policy } from "@/services/policy";
 import recordEvent from "@/services/recordEvent";
 import { durationHumanize } from "@/lib/utils";
@@ -33,6 +34,7 @@ function DashboardPageTitle({ dashboardConfiguration }) {
   const { dashboard, canEditDashboard, updateDashboard, editingLayout } = dashboardConfiguration;
   return (
     <div className="title-with-tags">
+      <ItemFolderBreadcrumb folderIds={dashboard.folder_ids} />
       <div className="page-title">
         <FavoritesControl item={dashboard} />
         <h3>
@@ -118,6 +120,7 @@ function DashboardMoreOptionsButton({ dashboardConfiguration }) {
     togglePublished,
     archiveDashboard,
     managePermissions,
+    manageFolders,
     gridDisabled,
     isDashboardOwnerOrAdmin,
     isDuplicating,
@@ -151,6 +154,11 @@ function DashboardMoreOptionsButton({ dashboardConfiguration }) {
                 Fork <i className="fa fa-external-link m-l-5" aria-hidden="true" />
                 <span className="sr-only">(opens in a new tab)</span>
               </PlainButton>
+            </Menu.Item>
+          )}
+          {currentUser.isAdmin && (
+            <Menu.Item>
+              <PlainButton onClick={manageFolders}>Manage Folders</PlainButton>
             </Menu.Item>
           )}
           {clientConfig.showPermissionsControl && isDashboardOwnerOrAdmin && (

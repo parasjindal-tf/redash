@@ -9,6 +9,7 @@ import Spin from "antd/lib/spin";
 import routeWithUserSession from "@/components/ApplicationArea/routeWithUserSession";
 import DynamicComponent from "@/components/DynamicComponent";
 import DashboardGrid from "@/components/dashboards/DashboardGrid";
+import { useCurrentFolder } from "@/components/folders/CurrentFolderContext";
 import Parameters from "@/components/Parameters";
 import Filters from "@/components/Filters";
 
@@ -186,12 +187,17 @@ DashboardComponent.propTypes = {
   dashboard: PropTypes.object.isRequired, // eslint-disable-line react/forbid-prop-types
 };
 
-function DashboardPage({ dashboardSlug, dashboardId, onError }) {
+function DashboardPage({ dashboardSlug, dashboardId, isShared, onError }) {
   const [dashboard, setDashboard] = useState(null);
   const handleError = useImmutableCallback(onError);
+  const { folderId } = useCurrentFolder();
 
   useEffect(() => {
-    Dashboard.get({ id: dashboardId, slug: dashboardSlug })
+    // Shared URLs are for users who aren't admins: the server checks the dashboard's folders.
+    const promise = isShared
+      ? Dashboard.view({ id: dashboardId, folderId })
+      : Dashboard.get({ id: dashboardId, slug: dashboardSlug });
+    promise
       .then((dashboardData) => {
         recordEvent("view", "dashboard", dashboardData.id);
         setDashboard(dashboardData);
@@ -202,7 +208,7 @@ function DashboardPage({ dashboardSlug, dashboardId, onError }) {
         }
       })
       .catch(handleError);
-  }, [dashboardId, dashboardSlug, handleError]);
+  }, [dashboardId, dashboardSlug, isShared, folderId, handleError]);
 
   return <div className="dashboard-page">{dashboard && <DashboardComponent dashboard={dashboard} />}</div>;
 }
@@ -210,12 +216,14 @@ function DashboardPage({ dashboardSlug, dashboardId, onError }) {
 DashboardPage.propTypes = {
   dashboardSlug: PropTypes.string,
   dashboardId: PropTypes.string,
+  isShared: PropTypes.bool,
   onError: PropTypes.func,
 };
 
 DashboardPage.defaultProps = {
   dashboardSlug: null,
   dashboardId: null,
+  isShared: false,
   onError: PropTypes.func,
 };
 
@@ -233,5 +241,14 @@ routes.register(
   routeWithUserSession({
     path: "/dashboards/:dashboardId([^-]+)(-.*)?",
     render: (pageProps) => <DashboardPage {...pageProps} />,
+  })
+);
+
+// The same page for users who aren't admins (admins can open it too).
+routes.register(
+  "Dashboards.Shared",
+  routeWithUserSession({
+    path: "/share-dashboard/:dashboardId([^-]+)(-.*)?",
+    render: (pageProps) => <DashboardPage {...pageProps} isShared />,
   })
 );

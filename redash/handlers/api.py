@@ -18,6 +18,7 @@ from redash.handlers.dashboards import (
     DashboardResource,
     DashboardShareResource,
     DashboardTagsResource,
+    DashboardViewResource,
     MyDashboardsResource,
     PublicDashboardResource,
 )
@@ -44,9 +45,18 @@ from redash.handlers.favorites import (
     DashboardFavoriteResource,
     QueryFavoriteResource,
 )
+from redash.handlers.folders import (
+    DashboardFoldersResource,
+    FolderItemsResource,
+    FolderListResource,
+    FolderResource,
+    QueryFoldersResource,
+)
 from redash.handlers.groups import (
     GroupDataSourceListResource,
     GroupDataSourceResource,
+    GroupFolderListResource,
+    GroupFolderResource,
     GroupListResource,
     GroupMemberListResource,
     GroupMemberResource,
@@ -68,6 +78,7 @@ from redash.handlers.queries import (
     QueryResource,
     QuerySearchResource,
     QueryTagsResource,
+    QueryViewResource,
 )
 from redash.handlers.query_results import (
     JobResource,
@@ -76,12 +87,12 @@ from redash.handlers.query_results import (
     QueryResultListResource,
     QueryResultResource,
 )
-from redash.handlers.upload import CsvUploadResource
 from redash.handlers.query_snippets import (
     QuerySnippetListResource,
     QuerySnippetResource,
 )
 from redash.handlers.settings import OrganizationSettings
+from redash.handlers.upload import CsvUploadResource
 from redash.handlers.users import (
     UserDisableResource,
     UserInviteResource,
@@ -134,6 +145,7 @@ api.add_org_resource(AlertListResource, "/api/alerts", endpoint="alerts")
 
 api.add_org_resource(DashboardListResource, "/api/dashboards", endpoint="dashboards")
 api.add_org_resource(DashboardResource, "/api/dashboards/<dashboard_id>", endpoint="dashboard")
+api.add_org_resource(DashboardViewResource, "/api/dashboards/<dashboard_id>/view", endpoint="dashboard_view")
 api.add_org_resource(
     PublicDashboardResource,
     "/api/dashboards/public/<token>",
@@ -180,6 +192,18 @@ api.add_org_resource(
     "/api/groups/<group_id>/data_sources/<data_source_id>",
     endpoint="group_data_source",
 )
+api.add_org_resource(GroupFolderListResource, "/api/groups/<group_id>/folders", endpoint="group_folders")
+api.add_org_resource(
+    GroupFolderResource,
+    "/api/groups/<group_id>/folders/<folder_id>",
+    endpoint="group_folder",
+)
+
+api.add_org_resource(FolderListResource, "/api/folders", endpoint="folders")
+api.add_org_resource(FolderResource, "/api/folders/<folder_id>", endpoint="folder")
+api.add_org_resource(FolderItemsResource, "/api/folders/<folder_id>/items", endpoint="folder_items")
+api.add_org_resource(QueryFoldersResource, "/api/queries/<item_id>/folders", endpoint="query_folders")
+api.add_org_resource(DashboardFoldersResource, "/api/dashboards/<item_id>/folders", endpoint="dashboard_folders")
 
 api.add_org_resource(EventsResource, "/api/events", endpoint="events")
 
@@ -209,6 +233,7 @@ api.add_org_resource(QueryListResource, "/api/queries", endpoint="queries")
 api.add_org_resource(MyQueriesResource, "/api/queries/my", endpoint="my_queries")
 api.add_org_resource(QueryRefreshResource, "/api/queries/<query_id>/refresh", endpoint="query_refresh")
 api.add_org_resource(QueryResource, "/api/queries/<query_id>", endpoint="query")
+api.add_org_resource(QueryViewResource, "/api/queries/<query_id>/view", endpoint="query_view")
 api.add_org_resource(QueryForkResource, "/api/queries/<query_id>/fork", endpoint="query_fork")
 api.add_org_resource(
     QueryRegenerateApiKeyResource,

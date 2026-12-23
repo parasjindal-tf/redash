@@ -91,6 +91,7 @@ class AlertMuteResource(BaseResource):
 
 
 class AlertListResource(BaseResource):
+    @require_permission("create_alert")
     def post(self):
         req = request.get_json(True)
         require_fields(req, ("options", "name", "query_id"))

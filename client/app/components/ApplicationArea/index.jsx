@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from "react";
 import routes from "@/services/routes";
+import { CurrentFolderProvider } from "@/components/folders/CurrentFolderContext";
 import Router from "./Router";
 import handleNavigationIntent from "./handleNavigationIntent";
 import ErrorMessage from "./ErrorMessage";
@@ -40,5 +41,9 @@ export default function ApplicationArea() {
     return <ErrorMessage error={unhandledError} />;
   }
 
-  return <Router routes={routes.items} onRouteChange={setCurrentRoute} />;
+  return (
+    <CurrentFolderProvider>
+      <Router routes={routes.items} onRouteChange={setCurrentRoute} />
+    </CurrentFolderProvider>
+  );
 }

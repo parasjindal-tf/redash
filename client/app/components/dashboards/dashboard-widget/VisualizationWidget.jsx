@@ -6,6 +6,7 @@ import cx from "classnames";
 import Menu from "antd/lib/menu";
 import HtmlContent from "@redash/viz/lib/components/HtmlContent";
 import { currentUser } from "@/services/auth";
+import { isSharedPage } from "@/services/folder";
 import recordEvent from "@/services/recordEvent";
 import { formatDateTime } from "@/lib/utils";
 import Link from "@/components/Link";
@@ -36,17 +37,19 @@ function downloadPreprocessedData(widget, fileType) {
   const queryResult = widget.getQueryResult();
   const fileName = widget.visualization.name || widget.getQuery().name || "data";
 
-  return fetchReferencedQueries(referencedQueries).then(({ results }) => {
-    const data = runPreprocessor(
-      { columns: queryResult.getColumns(), rows: queryResult.getData() },
-      preProcessorCode,
-      results
-    );
-    const columns = getDownloadColumns(widget.visualization, data.columns);
-    if (fileType === "csv") downloadFilteredCsv(columns, data.rows, fileName);
-    else if (fileType === "tsv") downloadFilteredTsv(columns, data.rows, fileName);
-    else if (fileType === "xlsx") downloadFilteredExcel(columns, data.rows, fileName);
-  });
+  return fetchReferencedQueries(referencedQueries, widget.visualization.referenced_pre_processors).then(
+    ({ results }) => {
+      const data = runPreprocessor(
+        { columns: queryResult.getColumns(), rows: queryResult.getData() },
+        preProcessorCode,
+        results
+      );
+      const columns = getDownloadColumns(widget.visualization, data.columns);
+      if (fileType === "csv") downloadFilteredCsv(columns, data.rows, fileName);
+      else if (fileType === "tsv") downloadFilteredTsv(columns, data.rows, fileName);
+      else if (fileType === "xlsx") downloadFilteredExcel(columns, data.rows, fileName);
+    }
+  );
 }
 
 function visualizationWidgetMenuOptions({ widget, canEditDashboard, onParametersEdit }) {
@@ -85,7 +88,8 @@ function visualizationWidgetMenuOptions({ widget, canEditDashboard, onParameters
     (canViewQuery || canEditParameters) && <Menu.Divider key="divider" />,
     canViewQuery && (
       <Menu.Item key="view_query">
-        <Link href={widget.getQuery().getUrl(true, widget.visualization.id)}>View Query</Link>
+        {/* On a shared dashboard (opened from Folders) this opens the shared query page, not the editor. */}
+        <Link href={widget.getQuery().getUrl(!isSharedPage(), widget.visualization.id)}>View Query</Link>
       </Menu.Item>
     ),
     canEditParameters && (

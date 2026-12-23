@@ -15,11 +15,13 @@ import * as Sidebar from "@/components/items-list/components/Sidebar";
 import ItemsTable, { Columns } from "@/components/items-list/components/ItemsTable";
 import useItemsListExtraActions from "@/components/items-list/hooks/useItemsListExtraActions";
 import CreateDashboardDialog from "@/components/dashboards/CreateDashboardDialog";
+import ManageFoldersButton from "@/components/folders/ManageFoldersButton";
 import Layout from "@/components/layouts/ContentWithSidebar";
 
 import { Dashboard } from "@/services/dashboard";
 import { currentUser } from "@/services/auth";
 import routes from "@/services/routes";
+import { renderForAdminsOrFolders } from "@/pages/folders/FoldersPage";
 
 import DashboardListEmptyState from "./components/DashboardListEmptyState";
 
@@ -88,6 +90,13 @@ function DashboardList({ controller }) {
       Columns.dateTime.sortable({ title: "Starred At", field: "starred_at", width: "1%" }),
     ];
   }
+  usedListColumns = [
+    ...usedListColumns,
+    Columns.custom(
+      (text, item) => <ManageFoldersButton itemType="dashboards" item={item} onChange={() => controller.update()} />,
+      { width: "1%", isAvailable: () => currentUser.isAdmin }
+    ),
+  ];
   const {
     areExtraActionsAvailable,
     listColumns: tableColumns,
@@ -188,7 +197,7 @@ routes.register(
   routeWithUserSession({
     path: "/dashboards",
     title: "Dashboards",
-    render: (pageProps) => <DashboardListPage {...pageProps} currentPage="all" />,
+    render: renderForAdminsOrFolders((pageProps) => <DashboardListPage {...pageProps} currentPage="all" />),
   })
 );
 routes.register(
@@ -196,7 +205,9 @@ routes.register(
   routeWithUserSession({
     path: "/dashboards/favorites",
     title: "Favorite Dashboards",
-    render: (pageProps) => <DashboardListPage {...pageProps} currentPage="favorites" orderByField="starred_at" />,
+    render: renderForAdminsOrFolders((pageProps) => (
+      <DashboardListPage {...pageProps} currentPage="favorites" orderByField="starred_at" />
+    )),
   })
 );
 routes.register(
@@ -204,6 +215,6 @@ routes.register(
   routeWithUserSession({
     path: "/dashboards/my",
     title: "My Dashboards",
-    render: (pageProps) => <DashboardListPage {...pageProps} currentPage="my" />,
+    render: renderForAdminsOrFolders((pageProps) => <DashboardListPage {...pageProps} currentPage="my" />),
   })
 );

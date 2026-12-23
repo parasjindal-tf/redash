@@ -9,9 +9,10 @@ import useMedia from "use-media";
 import Link from "@/components/Link";
 import EditInPlace from "@/components/EditInPlace";
 import FavoritesControl from "@/components/FavoritesControl";
+import ItemFolderBreadcrumb from "@/components/folders/ItemFolderBreadcrumb";
 import { QueryTagsControl } from "@/components/tags-control/TagsControl";
 import getTags from "@/services/getTags";
-import { clientConfig } from "@/services/auth";
+import { clientConfig, currentUser } from "@/services/auth";
 import useQueryFlags from "../hooks/useQueryFlags";
 import useArchiveQuery from "../hooks/useArchiveQuery";
 import usePublishQuery from "../hooks/usePublishQuery";
@@ -21,6 +22,7 @@ import useRenameQuery from "../hooks/useRenameQuery";
 import useDuplicateQuery from "../hooks/useDuplicateQuery";
 import useApiKeyDialog from "../hooks/useApiKeyDialog";
 import usePermissionsEditorDialog from "../hooks/usePermissionsEditorDialog";
+import useManageQueryFolders from "../hooks/useManageQueryFolders";
 
 import "./QueryPageHeader.less";
 
@@ -81,6 +83,7 @@ export default function QueryPageHeader({
   const [isDuplicating, duplicateQuery] = useDuplicateQuery(query);
   const openApiKeyDialog = useApiKeyDialog(query, onChange);
   const openPermissionsEditorDialog = usePermissionsEditorDialog(query);
+  const manageQueryFolders = useManageQueryFolders(query, onChange);
 
   const moreActionsMenu = useMemo(
     () =>
@@ -103,6 +106,11 @@ export default function QueryPageHeader({
             title: "Archive",
             onClick: archiveQuery,
           },
+          manageFolders: {
+            isAvailable: !queryFlags.isNew && !queryFlags.isArchived && currentUser.isAdmin,
+            title: "Manage Folders",
+            onClick: manageQueryFolders,
+          },
           managePermissions: {
             isAvailable:
               !queryFlags.isNew && queryFlags.canEdit && !queryFlags.isArchived && clientConfig.showPermissionsControl,
@@ -123,7 +131,8 @@ export default function QueryPageHeader({
         },
         {
           showAPIKey: {
-            isAvailable: !clientConfig.disablePublicUrls && !queryFlags.isNew,
+            // Only admins see API keys; the server leaves the key out for everyone else.
+            isAvailable: !clientConfig.disablePublicUrls && !queryFlags.isNew && currentUser.isAdmin,
             title: "Show API Key",
             onClick: openApiKeyDialog,
           },
@@ -139,6 +148,7 @@ export default function QueryPageHeader({
       duplicateQuery,
       archiveQuery,
       openPermissionsEditorDialog,
+      manageQueryFolders,
       isDesktop,
       publishQuery,
       unpublishQuery,
@@ -149,6 +159,7 @@ export default function QueryPageHeader({
   return (
     <div className="query-page-header">
       <div className="title-with-tags">
+        {!queryFlags.isNew && <ItemFolderBreadcrumb folderIds={query.folder_ids} />}
         <div className="page-title">
           <div className="d-flex align-items-center">
             {!queryFlags.isNew && <FavoritesControl item={query} />}

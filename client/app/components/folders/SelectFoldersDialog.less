@@ -1,0 +1,40 @@
+@import (reference, less) "~@/assets/less/ant";
+
+.select-folders-dialog {
+  .select-folder-tree .ant-tree-checkbox {
+    margin: 0 4px 0 0;
+    align-self: center;
+  }
+
+  .select-folders-chosen {
+    max-height: 120px;
+    margin: 0;
+    padding: 0;
+    overflow-y: auto;
+    list-style: none;
+
+    li {
+      display: flex;
+      align-items: center;
+      min-height: 24px;
+    }
+  }
+
+  .select-folders-chosen-path {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .select-folders-chosen-remove {
+    flex: none;
+    margin-left: 8px;
+    color: @text-color-secondary;
+
+    &:hover {
+      color: @error-color;
+    }
+  }
+}

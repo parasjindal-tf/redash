@@ -13,13 +13,27 @@ class TestQueryResourceGet(BaseTestCase):
     def test_get_query(self):
         query = self.factory.create_query()
 
-        rv = self.make_request("get", "/api/queries/{0}".format(query.id))
+        # The default test user isn't an admin, so it opens queries with the view endpoint.
+        rv = self.make_request("post", "/api/queries/{0}/view".format(query.id))
 
         self.assertEqual(rv.status_code, 200)
         expected = serialize_query(query, with_visualizations=True)
         expected["can_edit"] = True
         expected["is_favorite"] = False
+        # The default test user isn't an admin, and only admins see API keys.
+        expected.pop("api_key")
+        self.assertNotIn("api_key", rv.json)
         self.assertResponseEqual(expected, rv.json)
+
+    def test_api_key_only_returned_to_admins(self):
+        query = self.factory.create_query()
+        admin = self.factory.create_admin()
+
+        rv = self.make_request("get", "/api/queries/{0}".format(query.id), user=admin)
+        self.assertEqual(rv.json["api_key"], query.api_key)
+
+        rv = self.make_request("get", "/api/queries/{0}".format(query.id))
+        self.assertNotIn("api_key", rv.json)
 
     def test_get_all_queries(self):
         [self.factory.create_query() for _ in range(10)]
@@ -270,7 +284,9 @@ class TestQueryListResourcePost(BaseTestCase):
         self.assertEqual(rv.status_code, 200)
         self.assertLessEqual(query_data.items(), rv.json.items())
         self.assertEqual(rv.json["user"]["id"], self.factory.user.id)
-        self.assertIsNotNone(rv.json["api_key"])
+        # The query gets an API key, but only admins see it.
+        self.assertNotIn("api_key", rv.json)
+        self.assertIsNotNone(models.Query.query.get(rv.json["id"]).api_key)
         self.assertIsNotNone(rv.json["query_hash"])
 
         query = models.Query.query.get(rv.json["id"])

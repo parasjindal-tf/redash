@@ -65,7 +65,9 @@ class TestAlertResourcePost(BaseTestCase):
 
         self.assertEqual(rv.status_code, 200)
         self.assertEqual(rv.json["query"]["id"], query.id)
-        self.assertEqual(rv.json["query"]["api_key"], query.api_key)
+        self.assertEqual(rv.json["query"]["query"], "SELECT 42")
+        # Only admins see API keys.
+        self.assertNotIn("api_key", rv.json["query"])
         self.assertNotEqual(rv.json["query"]["id"], original_query.id)
         self.assertEqual(Alert.query.get(alert.id).query_id, query.id)
 

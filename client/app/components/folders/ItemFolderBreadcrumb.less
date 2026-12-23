@@ -1,0 +1,19 @@
+@import (reference, less) "~@/assets/less/ant";
+
+// Folder path above a query/dashboard title.
+.item-folder-breadcrumb {
+  display: flex;
+  align-items: center;
+  flex-basis: 100%; // own line above the title, which sits in a wrapping flex row
+  font-size: 12px;
+
+  .ant-breadcrumb {
+    font-size: 12px;
+  }
+
+  .item-folder-breadcrumb-more {
+    margin-left: 8px;
+    color: @text-color-secondary;
+    cursor: default;
+  }
+}

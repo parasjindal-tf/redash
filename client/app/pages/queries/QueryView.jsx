@@ -243,3 +243,12 @@ routes.register(
     render: (pageProps) => <QueryViewPage {...pageProps} />,
   })
 );
+
+// The same page for users who aren't admins (admins can open it too).
+routes.register(
+  "Queries.Shared",
+  routeWithUserSession({
+    path: "/share-query/:queryId",
+    render: (pageProps) => <QueryViewPage {...pageProps} isShared />,
+  })
+);

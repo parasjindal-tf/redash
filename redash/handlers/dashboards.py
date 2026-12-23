@@ -6,15 +6,19 @@ from sqlalchemy.orm.exc import StaleDataError
 from redash import models
 from redash.handlers.base import (
     BaseResource,
+    filter_by_folder,
     filter_by_tags,
     get_object_or_404,
+    opened_from_folder_id,
     paginate,
 )
 from redash.handlers.base import order_results as _order_results
 from redash.permissions import (
     can_modify,
     require_access,
+    require_admin,
     require_admin_or_owner,
+    require_folder_access,
     require_object_modify_permission,
     require_permission,
     view_only,
@@ -62,6 +66,7 @@ class DashboardListResource(BaseResource):
             results = models.Dashboard.all(self.current_org, self.current_user.group_ids, self.current_user.id)
 
         results = filter_by_tags(results, models.Dashboard.tags)
+        results = filter_by_folder(results, models.Dashboard)
 
         # order results according to passed order parameter,
         # special-casing search queries where the database
@@ -139,11 +144,33 @@ class MyDashboardsResource(BaseResource):
         return paginate(ordered_results, page, page_size, DashboardSerializer)
 
 
+def view_dashboard(resource, dashboard):
+    """Response for opening a dashboard, shared by the admin GET and the POST everyone else uses."""
+    response = DashboardSerializer(dashboard, with_widgets=True, user=resource.current_user).serialize()
+
+    api_key = models.ApiKey.get_by_object(dashboard)
+    if api_key:
+        response["public_url"] = url_for(
+            "redash.public_dashboard",
+            token=api_key.api_key,
+            org_slug=resource.current_org.slug,
+            _external=True,
+        )
+        response["api_key"] = api_key.api_key
+
+    response["can_edit"] = can_modify(dashboard, resource.current_user)
+
+    resource.record_event({"action": "view", "object_id": dashboard.id, "object_type": "dashboard"})
+
+    return response
+
+
 class DashboardResource(BaseResource):
-    @require_permission("list_dashboards")
+    @require_admin
     def get(self, dashboard_id=None):
         """
-        Retrieves a dashboard.
+        Retrieves a dashboard. Admins only; everyone else opens dashboards with
+        `POST /api/dashboards/<id>/view`, which applies the folder rules.
 
         :qparam number id: Id of dashboard to retrieve.
 
@@ -182,23 +209,7 @@ class DashboardResource(BaseResource):
             fn = models.Dashboard.get_by_id_and_org
 
         dashboard = get_object_or_404(fn, dashboard_id, self.current_org)
-        response = DashboardSerializer(dashboard, with_widgets=True, user=self.current_user).serialize()
-
-        api_key = models.ApiKey.get_by_object(dashboard)
-        if api_key:
-            response["public_url"] = url_for(
-                "redash.public_dashboard",
-                token=api_key.api_key,
-                org_slug=self.current_org.slug,
-                _external=True,
-            )
-            response["api_key"] = api_key.api_key
-
-        response["can_edit"] = can_modify(dashboard, self.current_user)
-
-        self.record_event({"action": "view", "object_id": dashboard.id, "object_type": "dashboard"})
-
-        return response
+        return view_dashboard(self, dashboard)
 
     @require_permission("edit_dashboard")
     def post(self, dashboard_id):
@@ -297,7 +308,24 @@ class PublicDashboardResource(BaseResource):
         return public_dashboard(dashboard)
 
 
+class DashboardViewResource(BaseResource):
+    @require_permission("list_dashboards")
+    def post(self, dashboard_id):
+        """
+        Opens a dashboard, for users who aren't admins.
+
+        :<json number folder_id: The folder the user opened the dashboard from, if any. When the dashboard is in
+                                 it, no other folder check is needed. Otherwise the full folder check runs.
+
+        Responds with the same :ref:`dashboard <dashboard-response-label>` object as the GET.
+        """
+        dashboard = get_object_or_404(models.Dashboard.get_by_id_and_org, dashboard_id, self.current_org)
+        require_folder_access(dashboard, self.current_user, opened_from_folder_id())
+        return view_dashboard(self, dashboard)
+
+
 class DashboardShareResource(BaseResource):
+    @require_permission("edit_dashboard")
     def post(self, dashboard_id):
         """
         Allow anonymous access to a dashboard.
@@ -329,6 +357,7 @@ class DashboardShareResource(BaseResource):
 
         return {"public_url": public_url, "api_key": api_key.api_key}
 
+    @require_permission("edit_dashboard")
     def delete(self, dashboard_id):
         """
         Disable anonymous access to a dashboard.

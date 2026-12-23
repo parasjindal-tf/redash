@@ -17,6 +17,8 @@ export default function DetailsPageSidebar({
   onAddMembersClick,
   canAddDataSources,
   onAddDataSourcesClick,
+  canAddFolders,
+  onAddFoldersClick,
   onGroupDeleted,
 }) {
   const canRemove = group && currentUser.isAdmin && group.type !== "builtin";
@@ -34,6 +36,12 @@ export default function DetailsPageSidebar({
         <Button className="w-100 m-t-5" type="primary" onClick={onAddDataSourcesClick}>
           <i className="fa fa-plus m-r-5" aria-hidden="true" />
           Add Data Sources
+        </Button>
+      )}
+      {canAddFolders && (
+        <Button className="w-100 m-t-5" type="primary" onClick={onAddFoldersClick}>
+          <i className="fa fa-plus m-r-5" aria-hidden="true" />
+          Add Folders
         </Button>
       )}
       {canRemove && (
@@ -59,6 +67,9 @@ DetailsPageSidebar.propTypes = {
   canAddDataSources: PropTypes.bool,
   onAddDataSourcesClick: PropTypes.func,
 
+  canAddFolders: PropTypes.bool,
+  onAddFoldersClick: PropTypes.func,
+
   onGroupDeleted: PropTypes.func,
 };
 
@@ -70,6 +81,9 @@ DetailsPageSidebar.defaultProps = {
 
   canAddDataSources: false,
   onAddDataSourcesClick: null,
+
+  canAddFolders: false,
+  onAddFoldersClick: null,
 
   onGroupDeleted: null,
 };

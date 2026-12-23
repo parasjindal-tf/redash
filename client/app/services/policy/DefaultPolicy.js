@@ -33,7 +33,7 @@ export default class DefaultPolicy {
   }
 
   canCreateAlert() {
-    return true;
+    return currentUser.hasPermission("create_alert");
   }
 
   canCreateUser() {
@@ -45,7 +45,7 @@ export default class DefaultPolicy {
   }
 
   isCreateQuerySnippetEnabled() {
-    return true;
+    return currentUser.hasPermission("create_snippet");
   }
 
   getDashboardRefreshIntervals() {

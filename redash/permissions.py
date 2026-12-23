@@ -1,5 +1,6 @@
 import functools
 
+from flask import has_request_context
 from flask_login import current_user
 from flask_restful import abort
 from funcy import flatten
@@ -51,6 +52,33 @@ def has_access_to_groups(obj, user, need_view_only):
 
 def require_access(obj, user, need_view_only):
     if not has_access(obj, user, need_view_only):
+        abort(403)
+
+
+def can_view_query_text():
+    """Users without view_source see results and charts, but not the SQL behind them."""
+    if not has_request_context() or not current_user.is_authenticated or current_user.is_api_user():
+        return True
+    return current_user.has_permission("view_source")
+
+
+def can_view_api_keys():
+    """Only admins see API keys: their own, other users' and queries'."""
+    if not has_request_context():
+        return True
+    return current_user.is_authenticated and current_user.has_permission("admin")
+
+
+def require_folder_access(obj, user, folder_id=None):
+    """
+    A query or dashboard in folders is visible to its creator, admins, and the groups of any one of its folders.
+
+    folder_id is the folder the user opened the item from. When the item is in it, that's enough: the user
+    could open the folder to get there.
+    """
+    if user.is_api_user() or obj.user_id == user.id or user.has_permission("admin"):
+        return
+    if not obj.is_open_to(user.group_ids, folder_id):
         abort(403)
 
 

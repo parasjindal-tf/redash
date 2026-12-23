@@ -15,6 +15,7 @@ from redash.models.parameterized_query import (
     dropdown_values,
 )
 from redash.permissions import (
+    can_view_query_text,
     has_access,
     not_view_only,
     require_access,
@@ -403,7 +404,10 @@ class QueryResultResource(BaseResource):
 
     @staticmethod
     def make_json_response(query_result):
-        data = json_dumps({"query_result": query_result.to_dict()})
+        query_result_dict = query_result.to_dict()
+        if not can_view_query_text():
+            query_result_dict.pop("query")
+        data = json_dumps({"query_result": query_result_dict})
         headers = {"Content-Type": "application/json"}
         return make_response(data, 200, headers)
 

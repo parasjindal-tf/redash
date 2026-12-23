@@ -75,6 +75,77 @@ class TestGroupResourcePost(BaseTestCase):
         self.assertEqual(response.status_code, 400)
         self.assertEqual(current_name, Group.query.get(self.factory.default_group.id).name)
 
+    def test_changes_default_group_permissions(self):
+        response = self.make_request(
+            "post",
+            "/api/groups/{}".format(self.factory.default_group.id),
+            user=self.factory.create_admin(),
+            data={"permissions": ["list_dashboards", "view_query"]},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        # Saved in the canonical order of Group.ALL_PERMISSIONS.
+        self.assertEqual(
+            Group.query.get(self.factory.default_group.id).permissions,
+            ["view_query", "list_dashboards"],
+        )
+
+    def test_rejects_unknown_permissions(self):
+        for permission in ("not_a_permission", "admin", "super_admin"):
+            response = self.make_request(
+                "post",
+                "/api/groups/{}".format(self.factory.default_group.id),
+                user=self.factory.create_admin(),
+                data={"permissions": [permission]},
+            )
+            self.assertEqual(response.status_code, 400, permission)
+
+    def test_admin_group_permissions_cant_change(self):
+        response = self.make_request(
+            "post",
+            "/api/groups/{}".format(self.factory.admin_group.id),
+            user=self.factory.create_admin(),
+            data={"permissions": ["view_query"]},
+        )
+        self.assertEqual(response.status_code, 400)
+
+    def test_rename_with_unchanged_permissions(self):
+        group = self.factory.create_group(permissions=["view_query", "legacy_permission"])
+        db.session.flush()
+
+        response = self.make_request(
+            "post",
+            "/api/groups/{}".format(group.id),
+            user=self.factory.create_admin(),
+            data={"name": "Renamed", "permissions": ["view_query", "legacy_permission"]},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(Group.query.get(group.id).name, "Renamed")
+
+    def test_only_admin_can_change_permissions(self):
+        group = self.factory.create_group()
+        db.session.flush()
+        response = self.make_request("post", "/api/groups/{}".format(group.id), data={"permissions": ["view_query"]})
+        self.assertEqual(response.status_code, 403)
+
+
+class TestGroupResourceListPost(BaseTestCase):
+    def test_creates_group_with_default_permissions(self):
+        response = self.make_request("post", "/api/groups", user=self.factory.create_admin(), data={"name": "New"})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json["permissions"], Group.DEFAULT_PERMISSIONS)
+
+    def test_creates_group_with_chosen_permissions(self):
+        response = self.make_request(
+            "post",
+            "/api/groups",
+            user=self.factory.create_admin(),
+            data={"name": "New", "permissions": ["view_query"]},
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json["permissions"], ["view_query"])
+
 
 class TestGroupResourceDelete(BaseTestCase):
     def test_allowed_only_to_admin(self):

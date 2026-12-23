@@ -27,7 +27,10 @@ function usePreprocessedData(queryResult, visualization) {
   const rawData = useQueryResultData(queryResult);
   const vizOptions = visualization && visualization.options;
   const refQueriesConfig = vizOptions ? vizOptions.referencedQueries : null;
-  const { referencedQueries: refQueryData } = useReferencedQueries(refQueriesConfig);
+  const { referencedQueries: refQueryData } = useReferencedQueries(
+    refQueriesConfig,
+    visualization && visualization.referenced_pre_processors
+  );
 
   return useMemo(() => {
     const code = vizOptions && vizOptions.preProcessorCode;
@@ -39,10 +42,7 @@ function usePreprocessedData(queryResult, visualization) {
     try {
       // eslint-disable-next-line no-new-func
       const fn = new Function("data", "queries", code + "\nreturn preprocess(data, queries);");
-      const result = fn(
-        { columns: data.columns, rows: [...data.rows] },
-        refQueryData || {}
-      );
+      const result = fn({ columns: data.columns, rows: [...data.rows] }, refQueryData || {});
       if (result && result.columns && result.rows) return result;
     } catch (e) {
       console.error("Preprocessor error in download:", e);
@@ -53,7 +53,11 @@ function usePreprocessedData(queryResult, visualization) {
 
 export default function QueryControlDropdown(props) {
   const processedData = usePreprocessedData(props.queryResult, props.visualization);
-  const hasPreprocessor = !!(props.visualization && props.visualization.options && props.visualization.options.preProcessorCode);
+  const hasPreprocessor = !!(
+    props.visualization &&
+    props.visualization.options &&
+    props.visualization.options.preProcessorCode
+  );
   const vizName = (props.visualization && props.visualization.name) || props.query.name || "data";
   const queryResultData = useQueryResultData(props.queryResult);
   const downloadColumnNames = useMemo(

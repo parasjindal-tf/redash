@@ -6,7 +6,7 @@ import re
 import time
 
 import pytz
-from sqlalchemy import UniqueConstraint, and_, cast, distinct, func, or_
+from sqlalchemy import UniqueConstraint, and_, cast, distinct, exists, func, or_, true
 from sqlalchemy.dialects.postgresql import ARRAY, DOUBLE_PRECISION, JSONB
 from sqlalchemy.event import listens_for
 from sqlalchemy.ext.hybrid import hybrid_property
@@ -308,6 +308,302 @@ class DataSourceGroup(db.Model):
     __table_args__ = ({"extend_existing": True},)
 
 
+@generic_repr("id", "org_id", "name", "path")
+class Folder(TimestampMixin, BelongsToOrgMixin, db.Model):
+    id = primary_key("Folder")
+    org_id = Column(key_type("Organization"), db.ForeignKey("organizations.id"))
+    org = db.relationship(Organization, backref="folders")
+    name = Column(db.String(255))
+    # Ids from the top-level folder down to this one, e.g. "/3/17/42/".
+    path = Column(db.String(1024))
+    user_id = Column(key_type("User"), db.ForeignKey("users.id"))
+    user = db.relationship(User)
+    folder_groups = db.relationship("FolderGroup", back_populates="folder", cascade="all")
+    # Deleting a folder takes its items out of it; they stay in their other folders.
+    query_links = db.relationship("QueryFolder", back_populates="folder", cascade="all")
+    dashboard_links = db.relationship("DashboardFolder", back_populates="folder", cascade="all")
+
+    __tablename__ = "folders"
+    __table_args__ = (
+        db.Index(
+            "folders_org_id_path",
+            "org_id",
+            "path",
+            postgresql_ops={"path": "text_pattern_ops"},
+        ),
+    )
+
+    def __str__(self):
+        return "%s=%s" % (self.id, self.name)
+
+    @staticmethod
+    def path_ids(path):
+        return [int(folder_id) for folder_id in path.strip("/").split("/") if folder_id]
+
+    @property
+    def ancestor_ids(self):
+        return self.path_ids(self.path)[:-1]
+
+    @property
+    def parent_id(self):
+        ancestor_ids = self.ancestor_ids
+        return ancestor_ids[-1] if ancestor_ids else None
+
+    @property
+    def slug(self):
+        return utils.slugify(self.name)
+
+    @classmethod
+    def create(cls, name, parent, org, user):
+        folder = cls(name=name, org=org, user=user, path="")
+        db.session.add(folder)
+        # The path holds the folder's own id, which only exists once the row is inserted.
+        db.session.flush()
+        folder.path = "{}{}/".format(parent.path if parent else "/", folder.id)
+        return folder
+
+    @classmethod
+    def all(cls, org):
+        return cls.query.filter(cls.org == org).order_by(cls.path)
+
+    def children(self):
+        return Folder.query.filter(Folder.org_id == self.org_id, Folder.path.op("~")("^{}[0-9]+/$".format(self.path)))
+
+    @classmethod
+    def top_level(cls, org):
+        return cls.query.filter(cls.org == org, cls.path.op("~")("^/[0-9]+/$"))
+
+    def descendants(self):
+        return Folder.query.filter(
+            Folder.org_id == self.org_id,
+            Folder.path.like("{}%".format(self.path)),
+            Folder.id != self.id,
+        )
+
+    def is_empty(self):
+        if self.descendants().count():
+            return False
+        for model in (Query, Dashboard):
+            link, item_id = self._link(model)
+            if (
+                model.query.join(link, item_id == model.id)
+                .filter(link.folder_id == self.id, model.is_archived.is_(False))
+                .count()
+            ):
+                return False
+        return True
+
+    @staticmethod
+    def _link(model):
+        """The link table that puts items of `model` (Query or Dashboard) in folders, and its item id column."""
+        if model is Query:
+            return QueryFolder, QueryFolder.query_id
+        return DashboardFolder, DashboardFolder.dashboard_id
+
+    def move_to(self, new_parent):
+        """Move this folder, with everything under it, under new_parent (None for top level)."""
+        old_prefix = self.path
+        new_prefix = "{}{}/".format(new_parent.path if new_parent else "/", self.id)
+        # Write pending changes (e.g. a rename) before the bulk update expires them.
+        db.session.flush()
+        Folder.query.filter(Folder.org_id == self.org_id, Folder.path.like("{}%".format(old_prefix))).update(
+            {Folder.path: func.concat(new_prefix, func.substr(Folder.path, len(old_prefix) + 1))},
+            synchronize_session=False,
+        )
+        db.session.expire_all()
+
+    def add_group(self, group):
+        folder_group = FolderGroup(group=group, folder=self)
+        db.session.add(folder_group)
+        return folder_group
+
+    def remove_group(self, group):
+        FolderGroup.query.filter(FolderGroup.group == group, FolderGroup.folder == self).delete()
+
+    @staticmethod
+    def _effective_group_ids(folder_ids_path, grants):
+        # A folder uses its own groups if it has any, else those of the nearest ancestor that has some.
+        for folder_id in reversed(folder_ids_path):
+            if folder_id in grants:
+                return grants[folder_id]
+        return set()
+
+    @staticmethod
+    def _grants(folder_ids):
+        grants = {}
+        rows = db.session.query(FolderGroup.folder_id, FolderGroup.group_id).filter(
+            FolderGroup.folder_id.in_(folder_ids)
+        )
+        for folder_id, group_id in rows:
+            grants.setdefault(folder_id, set()).add(group_id)
+        return grants
+
+    @property
+    def groups(self):
+        # Same shape as DataSource.groups, so redash.permissions.require_access works for folders.
+        path_ids = self.path_ids(self.path)
+        group_ids = self._effective_group_ids(path_ids, self._grants(path_ids))
+        return {group_id: True for group_id in group_ids}
+
+    @classmethod
+    def visible_ids(cls, group_ids):
+        """Ids of the folders these groups can open, or None when the groups include an admin group."""
+        groups = Group.query.filter(Group.id.in_(group_ids)).all()
+        if any("admin" in group.permissions for group in groups):
+            return None
+
+        org_ids = {group.org_id for group in groups}
+        folders = db.session.query(cls.id, cls.path).filter(cls.org_id.in_(org_ids)).all()
+        grants = cls._grants([folder_id for folder_id, _ in folders])
+        group_ids = set(group_ids)
+
+        return [
+            folder_id
+            for folder_id, path in folders
+            if cls._effective_group_ids(cls.path_ids(path), grants) & group_ids
+        ]
+
+    @classmethod
+    def visibility_filter(cls, model, group_ids, user_id=None):
+        """Condition hiding items of `model` that sit in folders these groups can't open."""
+        visible_ids = cls.visible_ids(group_ids)
+        if visible_ids is None:
+            return true()
+
+        # Visible when the item is in no folder, or in at least one folder these groups can open.
+        link, item_id = cls._link(model)
+        conditions = [
+            ~exists().where(item_id == model.id),
+            exists().where(and_(item_id == model.id, link.folder_id.in_(visible_ids))),
+        ]
+        if user_id:
+            conditions.append(model.user_id == user_id)
+        return or_(*conditions)
+
+    @classmethod
+    def in_folder_filter(cls, model, folder_id):
+        """Condition keeping items of `model` that are directly in this folder."""
+        link, item_id = cls._link(model)
+        return exists().where(and_(item_id == model.id, link.folder_id == folder_id))
+
+    @classmethod
+    def contains_item(cls, model, item_id, folder_id):
+        """True when the query or dashboard with this id is directly in this folder."""
+        link, item_column = cls._link(model)
+        return db.session.query(exists().where(and_(item_column == item_id, link.folder_id == folder_id))).scalar()
+
+    @classmethod
+    def any_open_to(cls, folders, group_ids):
+        """True when at least one of these folders is open to these groups."""
+        paths = [cls.path_ids(folder.path) for folder in folders]
+        grants = cls._grants({folder_id for path in paths for folder_id in path})
+        group_ids = set(group_ids)
+        return any(cls._effective_group_ids(path, grants) & group_ids for path in paths)
+
+    @classmethod
+    def folder_ids_by_item(cls, model, item_ids, group_ids):
+        """
+        {item id: ids of its folders these groups can open}, for many queries or dashboards in one query.
+        Folders are in the order the item was added to them.
+        """
+        if not item_ids:
+            return {}
+        link, item_id = cls._link(model)
+        rows = db.session.query(item_id, link.folder_id).filter(item_id.in_(item_ids)).order_by(link.id)
+        visible_ids = cls.visible_ids(group_ids)
+        if visible_ids is not None:
+            visible_ids = set(visible_ids)
+
+        result = {}
+        for item, folder_id in rows:
+            if visible_ids is None or folder_id in visible_ids:
+                result.setdefault(item, []).append(folder_id)
+        return result
+
+    def to_dict(self, visible_ids=None, with_groups=False, folders_by_id=None):
+        """
+        visible_ids limits ancestors to folders the caller can open (None means all).
+        folders_by_id saves a query per folder when serializing a list.
+        """
+        ancestor_ids = self.ancestor_ids
+        if visible_ids is not None:
+            ancestor_ids = [folder_id for folder_id in ancestor_ids if folder_id in visible_ids]
+        if folders_by_id is None:
+            folders_by_id = {folder.id: folder for folder in Folder.query.filter(Folder.id.in_(ancestor_ids))}
+        ancestors = folders_by_id
+
+        d = {
+            "id": self.id,
+            "name": self.name,
+            "slug": self.slug,
+            "path": self.path,
+            "parent_id": self.parent_id,
+            "display_parent_id": ancestor_ids[-1] if ancestor_ids else None,
+            "ancestors": [
+                {"id": ancestors[folder_id].id, "name": ancestors[folder_id].name, "slug": ancestors[folder_id].slug}
+                for folder_id in ancestor_ids
+                if folder_id in ancestors
+            ],
+            "created_at": self.created_at,
+            "updated_at": self.updated_at,
+        }
+
+        if with_groups:
+            d["groups"] = [
+                {"id": folder_group.group.id, "name": folder_group.group.name} for folder_group in self.folder_groups
+            ]
+
+        return d
+
+
+@generic_repr("id", "folder_id", "group_id")
+class FolderGroup(db.Model):
+    id = primary_key("FolderGroup")
+    folder_id = Column(key_type("Folder"), db.ForeignKey("folders.id"))
+    folder = db.relationship(Folder, back_populates="folder_groups")
+    group_id = Column(key_type("Group"), db.ForeignKey("groups.id"))
+    group = db.relationship(Group, back_populates="folders")
+
+    __tablename__ = "folder_groups"
+    __table_args__ = (UniqueConstraint("folder_id", "group_id"),)
+
+
+class InFoldersMixin:
+    """For queries and dashboards, which are put in folders through their `folder_links` rows."""
+
+    @property
+    def folders(self):
+        """The item's folders, in the order it was added to them."""
+        link, item_id = Folder._link(type(self))
+        return Folder.query.join(link, link.folder_id == Folder.id).filter(item_id == self.id).order_by(link.id).all()
+
+    @property
+    def folder_ids(self):
+        return [folder.id for folder in self.folders]
+
+    def is_open_to(self, group_ids, folder_id=None):
+        """
+        Folder rule for one item: true when it's in no folder, or in at least one folder these groups can open.
+
+        folder_id is the folder the user opened the item from. When the item is in it, that's enough: the user
+        could open that folder to get there.
+        """
+        if folder_id is not None and Folder.contains_item(type(self), self.id, folder_id):
+            return True
+        folders = self.folders
+        return not folders or Folder.any_open_to(folders, group_ids)
+
+    def set_folders(self, folders):
+        """Puts the item in exactly these folders. Links to folders it's already in are kept."""
+        link_class, _ = Folder._link(type(self))
+        wanted = {folder.id: folder for folder in folders}
+        kept = [link for link in self.folder_links if link.folder.id in wanted]
+        kept_ids = {link.folder.id for link in kept}
+        self.folder_links = kept + [
+            link_class(folder=folder) for folder_id, folder in wanted.items() if folder_id not in kept_ids
+        ]
+
+
 @generic_repr("id", "org_id", "data_source_id", "query_hash", "runtime", "retrieved_at")
 class QueryResult(db.Model, BelongsToOrgMixin):
     id = primary_key("QueryResult")
@@ -443,7 +739,7 @@ def should_schedule_next(previous_iteration, now, interval, time=None, day_of_we
     "schedule",
     "schedule_failures",
 )
-class Query(ChangeTrackingMixin, TimestampMixin, BelongsToOrgMixin, db.Model):
+class Query(InFoldersMixin, ChangeTrackingMixin, TimestampMixin, BelongsToOrgMixin, db.Model):
     id = primary_key("Query")
     version = Column(db.Integer, default=1)
     org_id = Column(key_type("Organization"), db.ForeignKey("organizations.id"))
@@ -463,6 +759,7 @@ class Query(ChangeTrackingMixin, TimestampMixin, BelongsToOrgMixin, db.Model):
     last_modified_by = db.relationship(User, backref="modified_queries", foreign_keys=[last_modified_by_id])
     is_archived = Column(db.Boolean, default=False, index=True)
     is_draft = Column(db.Boolean, default=True, index=True)
+    folder_links = db.relationship("QueryFolder", back_populates="query_rel", cascade="all, delete-orphan")
     schedule = Column(MutableDict.as_mutable(JSONB), nullable=True)
     interval = json_cast_property(db.Integer, "schedule", "interval", default=0)
     schedule_failures = Column(db.Integer, default=0)
@@ -533,6 +830,7 @@ class Query(ChangeTrackingMixin, TimestampMixin, BelongsToOrgMixin, db.Model):
                 joinedload(Query.latest_query_data).load_only("runtime", "retrieved_at"),
             )
             .filter(cls.id.in_(query_ids))
+            .filter(Folder.visibility_filter(cls, group_ids, user_id))
             # Adding outer joins to be able to order by relationship
             .outerjoin(User, User.id == Query.user_id)
             .outerjoin(QueryResult, QueryResult.id == Query.latest_query_data_id)
@@ -728,6 +1026,7 @@ class Query(ChangeTrackingMixin, TimestampMixin, BelongsToOrgMixin, db.Model):
                 DataSourceGroup.group_id.in_(group_ids),
                 or_(Query.is_draft.is_(False), Query.user_id is user_id),
                 Query.is_archived.is_(False),
+                Folder.visibility_filter(Query, group_ids, user_id),
             )
             .group_by(Event.object_id, Query.id)
             .order_by(db.desc(db.func.count(0)))
@@ -809,6 +1108,7 @@ class Query(ChangeTrackingMixin, TimestampMixin, BelongsToOrgMixin, db.Model):
 
         # Query.create will add default TABLE visualization, so use constructor to create bare copy of query
         forked_query = Query(name="Copy of (#{}) {}".format(self.id, self.name), user=user, **kwargs)
+        forked_query.set_folders(self.folders)
 
         for v in sorted(self.visualizations, key=lambda v: v.id):
             forked_v = v.copy()
@@ -1113,7 +1413,7 @@ def generate_slug(ctx):
 
 @gfk_type
 @generic_repr("id", "name", "slug", "user_id", "org_id", "version", "is_archived", "is_draft")
-class Dashboard(ChangeTrackingMixin, TimestampMixin, BelongsToOrgMixin, db.Model):
+class Dashboard(InFoldersMixin, ChangeTrackingMixin, TimestampMixin, BelongsToOrgMixin, db.Model):
     id = primary_key("Dashboard")
     version = Column(db.Integer)
     org_id = Column(key_type("Organization"), db.ForeignKey("organizations.id"))
@@ -1127,6 +1427,7 @@ class Dashboard(ChangeTrackingMixin, TimestampMixin, BelongsToOrgMixin, db.Model
     dashboard_filters_enabled = Column(db.Boolean, default=False)
     is_archived = Column(db.Boolean, default=False, index=True)
     is_draft = Column(db.Boolean, default=True, index=True)
+    folder_links = db.relationship("DashboardFolder", back_populates="dashboard", cascade="all, delete-orphan")
     widgets = db.relationship("Widget", backref="dashboard", lazy="dynamic")
     tags = Column("tags", MutableList.as_mutable(ARRAY(db.Unicode)), nullable=True)
     options = Column(MutableDict.as_mutable(JSONB), default={})
@@ -1154,6 +1455,7 @@ class Dashboard(ChangeTrackingMixin, TimestampMixin, BelongsToOrgMixin, db.Model
                 Dashboard.is_archived.is_(False),
                 (DataSourceGroup.group_id.in_(group_ids) | (Dashboard.user_id == user_id)),
                 Dashboard.org == org,
+                Folder.visibility_filter(Dashboard, group_ids, user_id),
             )
         )
 
@@ -1216,6 +1518,7 @@ class Dashboard(ChangeTrackingMixin, TimestampMixin, BelongsToOrgMixin, db.Model
 
         kwargs = {a: getattr(self, a) for a in forked_list}
         forked_dashboard = Dashboard(name="Copy of (#{}) {}".format(self.id, self.name), user=user, **kwargs)
+        forked_dashboard.set_folders(self.folders)
 
         for w in self.widgets:
             forked_w = w.copy(forked_dashboard.id)
@@ -1235,6 +1538,33 @@ class Dashboard(ChangeTrackingMixin, TimestampMixin, BelongsToOrgMixin, db.Model
     def lowercase_name(cls):
         "The SQLAlchemy expression for the property above."
         return func.lower(cls.name)
+
+
+@generic_repr("id", "query_id", "folder_id")
+class QueryFolder(db.Model):
+    id = primary_key("QueryFolder")
+    query_id = Column(key_type("Query"), db.ForeignKey("queries.id"))
+    # "query" would clash with Model.query, so it's called query_rel, as on Visualization.
+    query_rel = db.relationship(Query, back_populates="folder_links")
+    folder_id = Column(key_type("Folder"), db.ForeignKey("folders.id"), index=True)
+    folder = db.relationship(Folder, back_populates="query_links")
+    created_at = Column(db.DateTime(True), default=db.func.now())
+
+    __tablename__ = "query_folders"
+    __table_args__ = (UniqueConstraint("query_id", "folder_id"),)
+
+
+@generic_repr("id", "dashboard_id", "folder_id")
+class DashboardFolder(db.Model):
+    id = primary_key("DashboardFolder")
+    dashboard_id = Column(key_type("Dashboard"), db.ForeignKey("dashboards.id"))
+    dashboard = db.relationship(Dashboard, back_populates="folder_links")
+    folder_id = Column(key_type("Folder"), db.ForeignKey("folders.id"), index=True)
+    folder = db.relationship(Folder, back_populates="dashboard_links")
+    created_at = Column(db.DateTime(True), default=db.func.now())
+
+    __tablename__ = "dashboard_folders"
+    __table_args__ = (UniqueConstraint("dashboard_id", "folder_id"),)
 
 
 @generic_repr("id", "name", "type", "query_id")
